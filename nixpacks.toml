@@ -1,13 +1,10 @@
-# Vibecraft deploy config (required at repo root).
-# This template ships a stub — replace before first deploy.
-# Copy a stack-specific pattern from examples/README.md
-# or scaffold with @vibecraft-compatible in Cursor.
+# Vibecraft deploy config for travel-desk-tracker
 
 [phases.setup]
-nixPkgs = ["bash"]
+nixPkgs = ["nodejs"]
 
 [phases.install]
-cmds = ["echo 'Scaffold your app and update nixpacks.toml — see examples/README.md' && exit 1"]
+cmds = ["npm install"]
 
 [start]
-cmd = "echo 'App not configured — use @vibecraft-compatible in Cursor' && exit 1"
+cmd = "node server.js"

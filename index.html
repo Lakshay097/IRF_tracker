@@ -1,0 +1,1455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PW Travel Desk Tracker</title>
+  <link rel="icon" href="./assets/pw-logo.jpg" type="image/jpeg" />  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --ink: #0c0e14;
+      --ink-2: #1e2230;
+      --ink-3: #3d4458;
+      --ink-4: #6b7490;
+      --ink-5: #9ba3bb;
+      --paper: #f7f8fc;
+      --paper-2: #ffffff;
+      --paper-3: #eef0f7;
+      --border: #e2e5f0;
+      --border-2: #cdd2e8;
+      --blue: #2952e3;
+      --blue-2: #1a3ec4;
+      --blue-light: #e8edff;
+      --blue-glow: rgba(41, 82, 227, 0.12);
+      --green: #0f9b5f;
+      --green-light: #e6f7f0;
+      --green-border: #a3e4c8;
+      --amber: #c07a00;
+      --amber-light: #fff8e6;
+      --amber-border: #f5d98a;
+      --red: #c0261a;
+      --red-light: #fef0ef;
+      --red-border: #f5b8b4;
+      --purple: #5c3bc4;
+      --r: 18px;
+      --r-sm: 10px;
+      --r-lg: 24px;
+      --shadow-xs: 0 1px 2px rgba(12,14,20,0.04), 0 0 0 1px rgba(12,14,20,0.03);
+      --shadow-sm: 0 2px 8px rgba(12,14,20,0.06), 0 0 0 1px rgba(12,14,20,0.04);
+      --shadow-md: 0 8px 24px rgba(12,14,20,0.08), 0 2px 6px rgba(12,14,20,0.04);
+      --shadow-lg: 0 20px 56px rgba(12,14,20,0.10), 0 4px 12px rgba(12,14,20,0.05);
+      --transition: 180ms cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'DM Sans', system-ui, sans-serif;
+      background: var(--paper);
+      color: var(--ink);
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ─── LOGIN SCREEN ─────────────────────────────────── */
+    #loginScreen {
+      display: none;
+      min-height: 100vh;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(160deg, #0c1347 0%, #0f1628 55%, #0c0e14 100%);
+    }
+    #loginScreen.visible { display: flex; }
+    #loginScreen::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 60% 50% at 20% 30%, rgba(41,82,227,0.25) 0%, transparent 70%),
+        radial-gradient(ellipse 40% 40% at 80% 70%, rgba(92,59,196,0.18) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    #loginScreen::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(rgba(255,255,255,0.035) 1px, transparent 1px);
+      background-size: 32px 32px;
+      pointer-events: none;
+    }
+
+    .login-card {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 28px;
+      padding: 48px 44px 44px;
+      width: 100%;
+      max-width: 440px;
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      position: relative;
+      z-index: 1;
+      animation: loginIn 0.5s cubic-bezier(0.16,1,0.3,1) both;
+    }
+    @keyframes loginIn {
+      from { opacity: 0; transform: translateY(20px) scale(0.97); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .login-logo {
+      width: 60px; height: 60px;
+      border-radius: 16px;
+      background: var(--blue);
+      display: flex; align-items: center; justify-content: center;
+      margin-bottom: 28px;
+      overflow: hidden;
+      box-shadow: 0 8px 28px rgba(41,82,227,0.5);
+    }
+    .login-logo img { width: 100%; height: 100%; object-fit: cover; }
+    .login-logo-fallback { font-family: 'Instrument Serif', serif; color: white; font-size: 22px; font-style: italic; }
+
+    .login-eyebrow {
+      font-size: 11px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
+      color: rgba(255,255,255,0.4);
+      display: flex; align-items: center; gap: 7px;
+      margin-bottom: 12px;
+    }
+    .login-eyebrow span { width: 20px; height: 1px; background: rgba(255,255,255,0.2); }
+
+    .login-title {
+      font-family: 'Instrument Serif', serif;
+      font-size: 36px; line-height: 1.1; font-weight: 400;
+      color: #ffffff; margin-bottom: 10px; letter-spacing: -0.3px;
+    }
+    .login-title em { font-style: italic; color: rgba(255,255,255,0.6); }
+
+    .login-sub {
+      color: rgba(255,255,255,0.45);
+      font-size: 14px; line-height: 1.7;
+      margin-bottom: 36px;
+    }
+
+    .login-error {
+      background: rgba(192,38,26,0.15);
+      border: 1px solid rgba(192,38,26,0.3);
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-size: 13px; color: #ff8a80;
+      margin-bottom: 18px; line-height: 1.5;
+    }
+
+    .btn-google {
+      width: 100%;
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      padding: 14px 20px;
+      background: white; color: var(--ink-2);
+      border: none; border-radius: 12px;
+      font-family: 'DM Sans', sans-serif; font-size: 14.5px; font-weight: 600;
+      cursor: pointer; text-decoration: none;
+      transition: background var(--transition), box-shadow var(--transition), transform 0.1s;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+    }
+    .btn-google:hover { background: #f8faff; box-shadow: 0 6px 28px rgba(0,0,0,0.5); }
+    .btn-google:active { transform: scale(0.99); }
+
+    .login-footer {
+      margin-top: 18px;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+      font-size: 11.5px; color: rgba(255,255,255,0.25);
+    }
+
+    /* ─── APP SCREEN ─────────────────────────────────── */
+    #appScreen { display: none; }
+    #appScreen.visible { display: block; }
+
+    /* ─── NAV ─────────────────────────────────── */
+    nav {
+      background: rgba(255,255,255,0.92);
+      border-bottom: 1px solid var(--border);
+      padding: 0 clamp(16px, 4vw, 40px);
+      height: 60px;
+      display: flex; align-items: center; justify-content: space-between;
+      position: sticky; top: 0; z-index: 100;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 1px 0 var(--border), var(--shadow-xs);
+    }
+
+    .nav-brand {
+      display: flex; align-items: center; gap: 10px;
+      cursor: pointer; text-decoration: none; color: inherit;
+      padding: 6px 8px; border-radius: 10px; margin: -6px -8px;
+      transition: background var(--transition);
+    }
+    .nav-brand:hover { background: var(--paper-3); }
+
+    .nav-logo-box {
+      width: 36px; height: 36px;
+      background: var(--blue-light);
+      border: 1px solid rgba(41,82,227,0.15);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; overflow: hidden;
+    }
+    .nav-logo-box img { width: 28px; height: 28px; object-fit: contain; }
+
+    .nav-wordmark {
+      font-family: 'Instrument Serif', serif;
+      font-size: 15px; font-style: italic;
+      color: var(--ink-2); letter-spacing: -0.2px;
+    }
+    .nav-wordmark strong { font-style: normal; font-weight: 400; color: var(--blue); }
+
+    .nav-right { display: flex; align-items: center; gap: 10px; }
+
+    .nav-live {
+      display: flex; align-items: center; gap: 6px;
+      background: var(--green-light);
+      border: 1px solid var(--green-border);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 11px; font-weight: 600; color: var(--green);
+      letter-spacing: 0.04em;
+    }
+    @media (max-width: 640px) { .nav-live { display: none; } }
+    .live-dot {
+      width: 6px; height: 6px; border-radius: 50%; background: var(--green);
+      animation: livePulse 2s ease infinite;
+    }
+    @keyframes livePulse {
+      0%,100% { opacity:1; box-shadow: 0 0 0 0 rgba(15,155,95,0.3); }
+      50%      { opacity:0.8; box-shadow: 0 0 0 4px rgba(15,155,95,0); }
+    }
+
+    .user-menu-wrap { position: relative; }
+    .user-avatar {
+      width: 34px; height: 34px; border-radius: 50%;
+      cursor: pointer; border: 2px solid var(--border-2);
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden;
+      background: linear-gradient(135deg, var(--blue), var(--purple));
+      color: white; font-weight: 700; font-size: 12px;
+      transition: border-color var(--transition), box-shadow var(--transition);
+    }
+    .user-avatar:hover { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-glow); }
+    .user-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+    .user-dropdown {
+      display: none; position: absolute; right: 0; top: calc(100% + 8px);
+      background: white; border: 1px solid var(--border);
+      border-radius: 16px; padding: 6px;
+      min-width: 210px; box-shadow: var(--shadow-lg);
+      z-index: 200; animation: dropIn 0.15s ease;
+    }
+    @keyframes dropIn {
+      from { opacity:0; transform: translateY(-6px) scale(0.98); }
+      to   { opacity:1; transform: translateY(0) scale(1); }
+    }
+    .user-dropdown.open { display: block; }
+
+    .user-info { padding: 10px 12px 12px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+    .user-info-name { font-weight: 600; font-size: 13.5px; color: var(--ink); }
+    .user-info-email { font-size: 11.5px; color: var(--ink-4); margin-top: 2px; }
+
+    .dropdown-item {
+      display: flex; align-items: center; gap: 8px;
+      padding: 9px 12px; border-radius: 9px;
+      font-size: 13px; color: var(--ink-3);
+      cursor: pointer; transition: background var(--transition), color var(--transition);
+      border: none; background: none; width: 100%; text-align: left;
+      font-family: 'DM Sans', sans-serif;
+    }
+    .dropdown-item:hover { background: var(--paper-3); color: var(--ink); }
+    .dropdown-item.danger:hover { background: var(--red-light); color: var(--red); }
+
+    /* ─── MAIN ─────────────────────────────────── */
+    main {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: clamp(28px, 5vw, 56px) clamp(16px, 4vw, 28px) 80px;
+    }
+
+    /* ─── HERO ─────────────────────────────────── */
+    .hero { margin-bottom: 28px; }
+
+    .hero-tag {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase;
+      color: var(--blue);
+      margin-bottom: 18px;
+    }
+    .hero-tag-line { width: 24px; height: 1.5px; background: var(--blue); border-radius: 99px; }
+
+    .hero h1 {
+      font-family: 'Instrument Serif', serif;
+      font-size: clamp(32px, 6vw, 52px);
+      line-height: 1.06; font-weight: 400;
+      letter-spacing: -0.5px;
+      color: var(--ink);
+      margin-bottom: 14px;
+    }
+    .hero h1 em { font-style: italic; color: var(--blue); }
+
+    .hero p {
+      color: var(--ink-4);
+      font-size: clamp(14px, 2vw, 15.5px);
+      line-height: 1.75;
+      max-width: 520px;
+    }
+
+    /* ─── SEARCH ─────────────────────────────────── */
+    .search-card {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      padding: 6px 6px 6px 20px;
+      box-shadow: var(--shadow-md);
+      margin-bottom: 28px;
+      display: flex; align-items: center; gap: 10px;
+      transition: box-shadow var(--transition), border-color var(--transition);
+    }
+    .search-card:focus-within {
+      border-color: var(--blue);
+      box-shadow: var(--shadow-md), 0 0 0 4px var(--blue-glow);
+    }
+
+    .search-icon-wrap {
+      color: var(--ink-5); flex-shrink: 0;
+      display: flex; align-items: center;
+    }
+
+    #searchInput {
+      flex: 1; border: none; outline: none; background: transparent;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14.5px; color: var(--ink);
+      padding: 12px 0;
+      min-width: 0;
+    }
+    #searchInput::placeholder { color: var(--ink-5); font-family: 'DM Sans', sans-serif; font-size: 14px; }
+
+    .btn-search {
+      padding: 12px 22px;
+      background: var(--blue); color: white;
+      border: none; border-radius: var(--r-sm);
+      font-family: 'DM Sans', sans-serif; font-size: 13.5px; font-weight: 600;
+      cursor: pointer; display: flex; align-items: center; gap: 7px;
+      transition: background var(--transition), box-shadow var(--transition), transform 0.1s;
+      white-space: nowrap;
+      flex-shrink: 0;
+      box-shadow: 0 4px 14px rgba(41,82,227,0.3);
+    }
+    .btn-search:hover { background: var(--blue-2); box-shadow: 0 6px 20px rgba(41,82,227,0.38); }
+    .btn-search:active { transform: scale(0.98); }
+    .btn-search:disabled { opacity: 0.55; cursor: not-allowed; transform: none; box-shadow: none; }
+
+    .search-hint {
+      padding: 8px 20px 14px;
+      font-size: 12px; color: var(--ink-5);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .search-hint code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      background: var(--blue-light);
+      color: var(--blue);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    /* ─── RESULT CARD ─────────────────────────────────── */
+    .result-card {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow-md);
+      animation: slideUp 0.4s cubic-bezier(0.16,1,0.3,1) both;
+    }
+    @keyframes slideUp {
+      from { opacity:0; transform:translateY(16px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+
+    /* Card header */
+    .card-head {
+      background: linear-gradient(135deg, var(--ink) 0%, var(--ink-2) 100%);
+      padding: clamp(20px, 4vw, 32px);
+      position: relative; overflow: hidden;
+    }
+    .card-head::before {
+      content: '';
+      position: absolute; inset: 0;
+      background:
+        radial-gradient(ellipse 60% 80% at 90% 50%, rgba(41,82,227,0.22) 0%, transparent 70%),
+        radial-gradient(ellipse 40% 60% at 10% 20%, rgba(92,59,196,0.15) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    .card-head::after {
+      content: '';
+      position: absolute; inset: 0;
+      background-image: radial-gradient(rgba(255,255,255,0.03) 1px, transparent 1px);
+      background-size: 24px 24px;
+      pointer-events: none;
+    }
+    .card-head-inner {
+      position: relative; z-index: 1;
+      display: flex; align-items: flex-start; justify-content: space-between;
+      gap: 16px; flex-wrap: wrap;
+    }
+    .card-head-left { display: flex; align-items: center; gap: 16px; min-width: 0; overflow: hidden; }
+
+    .head-avatar {
+      width: 52px; height: 52px; border-radius: 14px;
+      background: rgba(255,255,255,0.10);
+      border: 1px solid rgba(255,255,255,0.15);
+      color: rgba(255,255,255,0.9);
+      font-family: 'Instrument Serif', serif;
+      font-size: 20px; font-style: italic;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0; backdrop-filter: blur(8px);
+    }
+
+    .head-name {
+      font-family: 'Instrument Serif', serif;
+      font-size: clamp(18px, 3vw, 24px);
+      font-weight: 400; color: white;
+      margin-bottom: 10px; line-height: 1.2;
+      word-break: break-word; overflow-wrap: anywhere;
+    }
+
+    .head-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .h-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 4px 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 600;
+      border: 1px solid;
+    }
+    .h-badge-id {
+      background: rgba(255,255,255,0.08);
+      border-color: rgba(255,255,255,0.15);
+      color: rgba(255,255,255,0.85);
+      font-family: 'JetBrains Mono', monospace; font-size: 10.5px;
+    }
+    .h-badge-normal {
+      background: rgba(15,155,95,0.15); border-color: rgba(15,155,95,0.3); color: #5ee8a8;
+    }
+    .h-badge-urgent {
+      background: rgba(192,38,26,0.2); border-color: rgba(192,38,26,0.35); color: #ffb3ae;
+    }
+
+    .status-pill {
+      padding: 8px 16px; border-radius: 10px;
+      font-size: 12.5px; font-weight: 700;
+      display: flex; align-items: center; gap: 7px;
+      letter-spacing: 0.04em; white-space: nowrap;
+      border: 1px solid; flex-shrink: 0;
+      align-self: flex-start;
+    }
+    .status-approved { background: rgba(15,155,95,0.15); color: #5ee8a8; border-color: rgba(15,155,95,0.25); }
+    .status-pending  { background: rgba(192,122,0,0.15);  color: #ffd97a; border-color: rgba(192,122,0,0.25); }
+    .status-active   { background: rgba(41,82,227,0.2);   color: #93adff; border-color: rgba(41,82,227,0.3); }
+    .status-rejected { background: rgba(192,38,26,0.15);  color: #ffb3ae; border-color: rgba(192,38,26,0.25); }
+
+    /* Pending stage banner */
+    .pending-banner {
+      background: rgba(192,122,0,0.08);
+      border-top: 1px solid rgba(192,122,0,0.18);
+      padding: 10px clamp(16px, 3vw, 28px);
+      font-size: 12.5px; color: var(--amber);
+      display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap;
+      font-weight: 500;
+      word-break: break-word; overflow-wrap: anywhere;
+    }
+
+    /* Approval chain contextual banners */
+    .chain-banner {
+      display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      margin-bottom: 18px;
+      line-height: 1.5;
+      word-break: break-word; overflow-wrap: anywhere;
+    }
+    .chain-banner-icon {
+      width: 26px; height: 26px; border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; flex-shrink: 0;
+    }
+    .chain-banner-rejected {
+      background: var(--red-light);
+      border: 1px solid var(--red-border);
+      color: var(--red);
+    }
+    .chain-banner-rejected .chain-banner-icon {
+      background: rgba(192,38,26,0.12);
+    }
+    .chain-banner-pending {
+      background: var(--amber-light);
+      border: 1px solid var(--amber-border);
+      color: var(--amber);
+    }
+    .chain-banner-pending .chain-banner-icon {
+      background: rgba(192,122,0,0.12);
+    }
+    .chain-banner-approved {
+      background: var(--green-light);
+      border: 1px solid var(--green-border);
+      color: var(--green);
+    }
+    .chain-banner-approved .chain-banner-icon {
+      background: rgba(15,155,95,0.12);
+    }
+    .chain-banner strong { font-weight: 700; }
+    .chain-banner-email {
+      display: inline-block;
+      margin-left: 6px;
+      font-size: 11px;
+      opacity: 0.75;
+      font-family: 'JetBrains Mono', monospace;
+      word-break: break-all;
+      overflow-wrap: anywhere;
+    }
+
+    /* Card sections */
+    .card-section {
+      padding: clamp(16px, 3vw, 26px) clamp(16px, 3vw, 28px);
+      border-top: 1px solid var(--border);
+    }
+
+    .section-label {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--ink-5);
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 18px;
+    }
+    .section-label-icon {
+      width: 24px; height: 24px; border-radius: 7px;
+      background: var(--paper-3); border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px;
+    }
+    .section-label::after {
+      content: ''; flex: 1; height: 1px; background: var(--border);
+    }
+
+    .fields-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+      gap: 8px;
+    }
+
+    .field-chip {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      transition: border-color var(--transition), background var(--transition);
+    }
+    .field-chip:hover { border-color: var(--border-2); background: #f3f5fd; }
+    .field-chip-key {
+      font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.1em;
+      color: var(--ink-5); font-weight: 700; margin-bottom: 5px;
+    }
+    .field-chip-val { font-size: 13px; font-weight: 500; color: var(--ink-2); line-height: 1.45; word-break: break-word; overflow-wrap: anywhere; }
+
+    /* Table */
+    .table-wrap {
+      border: 1px solid var(--border);
+      border-radius: 14px; overflow: hidden;
+      overflow-x: auto; -webkit-overflow-scrolling: touch;
+    }
+
+    .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .data-table thead { background: var(--paper); }
+    .data-table th {
+      text-align: left; padding: 10px 14px;
+      font-size: 9.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+      color: var(--ink-5); white-space: nowrap;
+      border-bottom: 1px solid var(--border);
+    }
+    .data-table td {
+      padding: 12px 14px; vertical-align: top;
+      border-bottom: 1px solid var(--border);
+      color: var(--ink-3); line-height: 1.5;
+      word-break: break-word; overflow-wrap: anywhere;
+    }
+    .data-table tr:last-child td { border-bottom: none; }
+    .data-table tbody tr { transition: background var(--transition); }
+    .data-table tbody tr:hover td { background: var(--paper); }
+
+    .route-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: var(--blue-light); border: 1px solid rgba(41,82,227,0.15);
+      border-radius: 7px; padding: 3px 8px 3px 7px;
+      font-size: 11.5px; font-weight: 700; color: var(--blue);
+    }
+    .route-arrow { color: var(--ink-5); margin: 0 2px; }
+
+    /* Traveler card */
+    .traveler-card {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: clamp(14px, 3vw, 18px);
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 14px;
+    }
+    .traveler-card + .traveler-card { margin-top: 10px; }
+    .t-key { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.09em; color: var(--ink-5); font-weight: 700; margin-bottom: 4px; }
+    .t-val { font-size: 13px; font-weight: 500; color: var(--ink-2); word-break: break-word; overflow-wrap: anywhere; }
+
+    /* Approval timeline */
+    .timeline-wrap {
+      display: flex; align-items: flex-start; gap: 0;
+      overflow-x: auto; -webkit-overflow-scrolling: touch;
+      padding: 4px 0 8px;
+    }
+
+    .tl-step {
+      display: flex; flex-direction: column; align-items: center;
+      flex: 1; min-width: 100px; position: relative;
+    }
+    .tl-step:not(:last-child)::after {
+      content: '';
+      position: absolute;
+      top: 22px; left: 55%;
+      width: 90%; height: 2px;
+      background: var(--border); z-index: 0;
+      border-radius: 99px;
+    }
+    .tl-step.done:not(:last-child)::after   { background: linear-gradient(90deg, var(--green), var(--border)); }
+    .tl-step.active:not(:last-child)::after  { background: linear-gradient(90deg, var(--amber), var(--border)); }
+    .tl-step.rejected:not(:last-child)::after{ background: var(--red); }
+
+    .tl-dot {
+      width: 44px; height: 44px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; font-weight: 700;
+      border: 2px solid var(--border);
+      background: white; color: var(--ink-5);
+      position: relative; z-index: 1; margin-bottom: 12px;
+      transition: all 0.3s;
+    }
+    .tl-step.done .tl-dot     { background: var(--green-light);  border-color: var(--green-border); color: var(--green); box-shadow: 0 0 0 4px rgba(15,155,95,0.08); }
+    .tl-step.active .tl-dot   { background: var(--amber-light); border-color: var(--amber-border); color: var(--amber); animation: activePulse 2s ease infinite; }
+    .tl-step.rejected .tl-dot { background: var(--red-light);   border-color: var(--red-border);   color: var(--red); }
+    @keyframes activePulse {
+      0%,100% { box-shadow: 0 0 0 4px rgba(192,122,0,0.08); }
+      50%      { box-shadow: 0 0 0 8px rgba(192,122,0,0.03); }
+    }
+
+    .tl-label { font-size: 11.5px; font-weight: 700; text-align: center; color: var(--ink-4); margin-bottom: 4px; }
+    .tl-email {
+      font-size: 10px; text-align: center; color: var(--ink-5);
+      max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      word-break: break-all;
+    }
+    .tl-status { font-size: 10px; text-align: center; margin-top: 4px; font-weight: 700; letter-spacing: 0.04em; }
+    .tl-date   { font-size: 9px;  text-align: center; margin-top: 3px; color: var(--ink-5); font-style: italic; }
+    .tl-step.done .tl-label, .tl-step.done .tl-status         { color: var(--green); }
+    .tl-step.active .tl-label, .tl-step.active .tl-status     { color: var(--amber); }
+    .tl-step.rejected .tl-label, .tl-step.rejected .tl-status { color: var(--red); }
+
+    /* Footer row */
+    .card-footer {
+      border-top: 1px solid var(--border);
+      padding: 14px clamp(16px,3vw,28px);
+      background: var(--paper);
+      display: flex; align-items: center; gap: 24px; flex-wrap: wrap;
+    }
+    .meta-item { font-size: 11.5px; color: var(--ink-5); display: flex; align-items: center; gap: 5px; word-break: break-all; }
+    .meta-item strong { color: var(--ink-3); font-weight: 600; }
+
+    /* State boxes */
+    .state-box {
+      padding: clamp(40px, 8vw, 72px) 24px;
+      text-align: center;
+    }
+    .state-icon-wrap {
+      width: 64px; height: 64px; border-radius: 18px;
+      background: var(--paper-3); border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 28px; margin: 0 auto 20px;
+    }
+    .state-title {
+      font-family: 'Instrument Serif', serif;
+      font-size: 22px; font-weight: 400; margin-bottom: 8px; color: var(--ink);
+    }
+    .state-desc { font-size: 14px; color: var(--ink-4); line-height: 1.75; }
+
+    .spinner {
+      width: 36px; height: 36px;
+      border: 3px solid var(--blue-light);
+      border-top-color: var(--blue);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      margin: 0 auto 20px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .error-strip {
+      background: var(--red-light);
+      border: 1px solid var(--red-border);
+      border-radius: 12px;
+      padding: 13px 17px;
+      font-size: 13.5px; color: var(--red);
+      margin-bottom: 14px; line-height: 1.5;
+    }
+
+    /* ─── MOBILE RESPONSIVE ─────────────────────────────────── */
+    @media (max-width: 640px) {
+      .login-card { padding: 32px 24px 28px; border-radius: 22px; }
+      .login-title { font-size: 28px; }
+
+      nav { padding: 0 14px; height: 54px; }
+      .nav-wordmark { font-size: 13.5px; }
+
+      .search-card { padding: 5px 5px 5px 14px; border-radius: var(--r); }
+      #searchInput { font-size: 14px; padding: 11px 0; }
+      .btn-search { padding: 11px 16px; font-size: 13px; }
+
+      .card-head-inner { flex-direction: column; }
+      .card-head-left { align-items: flex-start; }
+      .status-pill { align-self: stretch; justify-content: center; }
+      .head-avatar { width: 44px; height: 44px; font-size: 17px; }
+
+      .fields-grid, .traveler-card { grid-template-columns: repeat(2, 1fr); }
+      @media (max-width: 400px) {
+        .fields-grid, .traveler-card { grid-template-columns: 1fr; }
+      }
+
+      .tl-step { min-width: 86px; }
+      .tl-dot { width: 38px; height: 38px; font-size: 13px; }
+
+      .data-table th, .data-table td { padding: 10px 10px; font-size: 12px; }
+      .data-table { min-width: 560px; }
+    }
+
+    @media (max-width: 900px) {
+      .fields-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ─── LOGIN ─────────────────────────────────── -->
+<div id="loginScreen">
+  <div class="login-card">
+    <div class="login-logo">
+      <img id="loginLogoImg" src="./assets/pw-logo.jpg"
+        onerror="this.style.display='none';document.getElementById('loginLogoFallback').style.display='flex'"
+        alt="PW" />
+      <div id="loginLogoFallback" class="login-logo-fallback" style="display:none">PW</div>
+    </div>
+
+    <div class="login-eyebrow">
+      <span></span>Physics Wallah<span></span>
+    </div>
+    <div class="login-title">Travel Desk<br><em>Tracker</em></div>
+    <div class="login-sub">Sign in with your official PW account to check the status of any travel request in real time.</div>
+
+    <div id="loginError" class="login-error" style="display:none"></div>
+
+    <a class="btn-google" href="/api/auth/login">
+      <svg width="18" height="18" viewBox="0 0 18 18">
+        <path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.615z"/>
+        <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.258c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"/>
+        <path fill="#FBBC05" d="M3.964 10.707A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.707V4.961H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.039l3.007-2.332z"/>
+        <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.961L3.964 6.293C4.672 4.166 6.656 3.58 9 3.58z"/>
+      </svg>
+      Continue with Google
+    </a>
+
+    <div class="login-footer">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      @pw.live accounts only
+    </div>
+  </div>
+</div>
+
+<!-- ─── APP ─────────────────────────────────── -->
+<div id="appScreen">
+  <nav>
+    <div class="nav-brand" onclick="resetToHome()">
+      <div class="nav-logo-box">
+        <img src="./assets/pw-logo.jpg" alt="PW" width="28" height="28"
+          onerror="this.parentNode.innerHTML='<span style=\'font-family:serif;font-size:13px;font-style:italic;color:var(--blue)\'>PW</span>'" />
+      </div>
+      <div class="nav-wordmark">Travel <strong>Desk</strong></div>
+    </div>
+
+    <div class="nav-right">
+      <div class="nav-live">
+        <div class="live-dot"></div>
+        Live Status
+      </div>
+      <div class="user-menu-wrap">
+        <div class="user-avatar" id="userAvatar" onclick="toggleDropdown()">
+          <img id="userAvatarImg" src="" alt="" onerror="this.style.display='none'" style="display:none" />
+          <span id="userAvatarInitials"></span>
+        </div>
+        <div class="user-dropdown" id="userDropdown">
+          <div class="user-info">
+            <div class="user-info-name" id="dropdownName"></div>
+            <div class="user-info-email" id="dropdownEmail"></div>
+          </div>
+          <button class="dropdown-item danger" onclick="logout()">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+            Sign out
+          </button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <main>
+    <div class="hero">
+      <div class="hero-tag">
+        <div class="hero-tag-line"></div>
+        PW Travel Portal
+      </div>
+      <h1>Track your <em>travel</em><br>request status</h1>
+      <p>Enter your Travel Desk Request ID to view booking details, approval chain, and live request status.</p>
+    </div>
+
+    <div class="search-card">
+      <div class="search-icon-wrap">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+        </svg>
+      </div>
+      <input type="text" id="searchInput" placeholder="Enter Request ID — e.g. TDR-3NBVC"
+        onkeydown="if(event.key==='Enter') doSearch()"
+        autocomplete="off" spellcheck="false" />
+      <button class="btn-search" id="searchBtn" onclick="doSearch()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+        </svg>
+        <span>Search</span>
+      </button>
+    </div>
+    <div class="search-hint">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
+      Enter your ID exactly as given — e.g. <code>TDR-3NBVC</code>
+    </div>
+
+    <div id="resultArea"></div>
+  </main>
+</div>
+
+<script>
+(async function init() {
+  const params = new URLSearchParams(window.location.search);
+  const authError = params.get('auth_error');
+  try {
+    const res = await fetch('/api/auth/session', { credentials: 'include' });
+    const data = await res.json();
+    data.authenticated ? showApp(data) : showLogin(authError);
+  } catch { showLogin(authError); }
+  if (authError) window.history.replaceState({}, '', '/');
+})();
+
+function showLogin(error) {
+  document.getElementById('loginScreen').classList.add('visible');
+  if (error) {
+    const msgs = {
+      unauthorized_domain: '⚠ Access denied. Only @pw.live accounts are allowed.',
+      token_failed:        '⚠ Authentication failed. Please try again.',
+      server_error:        '⚠ Server error during sign-in. Please try again.',
+      no_code:             '⚠ Sign-in was cancelled. Please try again.',
+    };
+    const el = document.getElementById('loginError');
+    el.textContent = msgs[error] || '⚠ Sign-in failed. Please try again.';
+    el.style.display = 'block';
+  }
+}
+
+function showApp(user) {
+  document.getElementById('appScreen').classList.add('visible');
+  const base = user.name || user.email || '?';
+  const initials = base.split(' ').filter(Boolean).slice(0,2).map(w => w[0].toUpperCase()).join('');
+  document.getElementById('userAvatarInitials').textContent = initials || '?';
+  if (user.picture) {
+    const img = document.getElementById('userAvatarImg');
+    img.src = user.picture; img.style.display = 'block';
+    document.getElementById('userAvatarInitials').style.display = 'none';
+  }
+  document.getElementById('dropdownName').textContent  = user.name  || '';
+  document.getElementById('dropdownEmail').textContent = user.email || '';
+}
+
+function toggleDropdown() { document.getElementById('userDropdown').classList.toggle('open'); }
+document.addEventListener('click', e => {
+  if (!e.target.closest('.user-menu-wrap')) document.getElementById('userDropdown')?.classList.remove('open');
+});
+function logout()      { window.location.href = '/api/auth/logout'; }
+function resetToHome() {
+  document.getElementById('searchInput').value = '';
+  document.getElementById('resultArea').innerHTML = '';
+  document.getElementById('searchInput').focus();
+}
+
+/* ─── SEARCH ─────────────────────────────────── */
+async function doSearch() {
+  const query = document.getElementById('searchInput').value.trim();
+  const area  = document.getElementById('resultArea');
+  const btn   = document.getElementById('searchBtn');
+  if (!query) { document.getElementById('searchInput').focus(); return; }
+
+  btn.disabled = true;
+  btn.innerHTML = `<div style="width:14px;height:14px;border:2.5px solid rgba(255,255,255,0.3);border-top-color:white;border-radius:50%;animation:spin 0.7s linear infinite"></div><span>Searching…</span>`;
+  area.innerHTML = `<div class="result-card"><div class="state-box"><div class="spinner"></div><div class="state-desc">Looking up your request…</div></div></div>`;
+
+  try {
+    const res = await fetch(`/api/lookup?id=${encodeURIComponent(query)}`, { credentials: 'include' });
+    if (res.status === 401) { window.location.href = '/'; return; }
+    const text = await res.text();
+    let data;
+    try { data = JSON.parse(text); } catch { throw new Error(`Unexpected server response (HTTP ${res.status}).`); }
+    if (res.status === 404) {
+      area.innerHTML = `<div class="result-card"><div class="state-box"><div class="state-icon-wrap">🔍</div><div class="state-title">No request found</div><div class="state-desc">No submission matched <strong>${esc(query)}</strong>.<br>Please check the ID and try again.</div></div></div>`;
+      return;
+    }
+    if (!res.ok) throw new Error(data.error || `Server error ${res.status}`);
+    area.innerHTML = renderCard(data);
+  } catch(e) {
+    area.innerHTML = `<div class="error-strip">⚠ ${esc(e.message)}</div><div class="result-card"><div class="state-box"><div class="state-icon-wrap">⚡</div><div class="state-title">Something went wrong</div><div class="state-desc">Check your connection or try again shortly.</div></div></div>`;
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg><span>Search</span>`;
+  }
+}
+
+/* ─── RENDER CARD ─────────────────────────────────── */
+// All data now comes from buildResponse fields — no more manual answer drilling.
+function renderCard(sub) {
+  const displayName    = sub.fullName || sub.officialEmail || sub.requestId || sub.id;
+  const initials       = displayName.split(' ').filter(Boolean).slice(0,2).map(w => w[0].toUpperCase()).join('');
+  const urgencyUrgent  = /urgent/i.test(sub.urgency || '');
+  const statusInfo     = statusDisplay(sub.displayStatus);
+
+  // Approval flow — use server-computed pendingStage to drive timeline state
+  const pendingStage = sub.pendingStage || '';
+  const ap = sub.approvalFlow?.approvers || {};
+
+  // Build approver list using urgency rules:
+  //   Normal (after 3 days)     → L1 → L2
+  //   Urgent Travel (24-72 hrs) → L1 → HOD
+  //   Same day travel            → L1 → CXO (stored in hod field)
+  const urgencyRaw = (sub.urgency || '').toLowerCase();
+  const isUrgent   = urgencyRaw.includes('urgent') || urgencyRaw.includes('24') || urgencyRaw.includes('72');
+  const isSameDay  = urgencyRaw.includes('same day');
+
+  let secondApprover = null;
+  if (isSameDay && ap.hod) {
+    secondApprover = { label: 'CXO Approver', email: ap.hod.email || ap.hod, roleKey: 'hod' };
+  } else if (isUrgent && ap.hod) {
+    secondApprover = { label: 'HOD Approver', email: ap.hod.email || ap.hod, roleKey: 'hod' };
+  } else if (ap.l2) {
+    secondApprover = { label: 'L2 Approver',  email: ap.l2.email || ap.l2,  roleKey: 'l2'  };
+  } else if (ap.hod) {
+    // fallback: hod present but urgency unclear
+    secondApprover = { label: 'HOD Approver', email: ap.hod.email || ap.hod, roleKey: 'hod' };
+  }
+
+  const approvers = [
+    ap.l1 && { label: 'L1 Approver', email: ap.l1.email || ap.l1, roleKey: 'l1' },
+    secondApprover,
+  ].filter(Boolean);
+
+  let html = `<div class="result-card">`;
+
+  /* ── Header ── */
+  html += `<div class="card-head">
+    <div class="card-head-inner">
+      <div class="card-head-left">
+        <div class="head-avatar">${esc(initials || '?')}</div>
+        <div>
+          <div class="head-name">${esc(displayName)}</div>
+          <div class="head-badges">
+            <span class="h-badge h-badge-id">🔖 ${esc(sub.requestId || sub.id)}</span>
+            ${sub.employeeId ? `<span class="h-badge h-badge-id">🪪 ${esc(sub.employeeId)}</span>` : ''}
+            ${sub.urgency    ? `<span class="h-badge ${urgencyUrgent ? 'h-badge-urgent' : 'h-badge-normal'}">${urgencyUrgent ? '⚡' : '🕐'} ${esc(sub.urgency.replace('Normal  -', 'Normal –'))}</span>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="status-pill ${statusInfo.cls}">${statusInfo.dot} ${statusInfo.label}</div>
+    </div>
+  </div>`;
+
+  /* No banner here — pending/declined info is shown inside the Approval Chain section */
+
+  /* ── Requester details ── */
+  const reqFields = [
+    sub.officialEmail   && { k: 'Official Email',     v: sub.officialEmail   },
+    sub.department      && { k: 'Department',          v: sub.department      },
+    sub.designation     && { k: 'Designation',         v: sub.designation     },
+    sub.costCenter      && { k: 'Cost Center',         v: sub.costCenter      },
+    sub.reservation     && { k: 'Reservation Type',   v: sub.reservation     },
+    sub.typeOfRequest   && { k: 'Request Type',        v: sub.typeOfRequest   },
+    sub.requestFor      && { k: 'Request For',         v: sub.requestFor      },
+    sub.reasonOfTravel  && { k: 'Reason of Travel',   v: sub.reasonOfTravel  },
+    sub.submittingOnBehalf && sub.submittingOnBehalf !== 'No' && { k: 'Submitting On Behalf', v: sub.submittingOnBehalf },
+  ].filter(Boolean);
+
+  if (reqFields.length) {
+    html += `<div class="card-section">
+      <div class="section-label"><span class="section-label-icon">👤</span>Requester Details</div>
+      <div class="fields-grid">
+        ${reqFields.map(f => `<div class="field-chip"><div class="field-chip-key">${esc(f.k)}</div><div class="field-chip-val">${esc(f.v)}</div></div>`).join('')}
+      </div>
+    </div>`;
+  }
+
+  /* ── Traveler details ── */
+  const travelers = sub.travelerDetails || [];
+  if (travelers.length) {
+    html += `<div class="card-section"><div class="section-label"><span class="section-label-icon">✈️</span>Traveler Details</div>`;
+    travelers.forEach((t, i) => {
+      html += `<div class="traveler-card"${i > 0 ? ' style="margin-top:10px"' : ''}>`;
+      for (const [k, v] of Object.entries(t)) {
+        if (!v || v === 'undefined') continue;
+        html += `<div><div class="t-key">${esc(k)}</div><div class="t-val">${esc(String(v))}</div></div>`;
+      }
+      html += `</div>`;
+    });
+    html += `</div>`;
+  }
+
+  /* ── Travel itinerary ── */
+  const bookings = sub.bookingDetails || [];
+  if (bookings.length) {
+    html += `<div class="card-section">
+      <div class="section-label"><span class="section-label-icon">🛫</span>Travel Itinerary</div>
+      <div class="table-wrap"><table class="data-table">
+        <thead><tr><th>#</th><th>Route</th><th>Date &amp; Time</th><th>Visiting Reason</th><th>Purpose / Remarks</th></tr></thead>
+        <tbody>`;
+    bookings.forEach((b, i) => {
+      const from    = b['Boarding']          || b['From']   || '';
+      const to      = b['Destination']       || b['To']     || '';
+      const date    = b['Departure Date']    || '';
+      const time    = b['Preferred Time']    || '';
+      const reason  = b['Visiting Reason']   || '';
+      const purpose = b['Purpose']           || '';
+      const remark  = b['Remark']            || b['Remarks'] || '';
+      const purposeRemark = [purpose, remark].filter(Boolean).join(' · ');
+      html += `<tr>
+        <td style="color:var(--ink-5);font-size:11px">${i + 1}</td>
+        <td>${from || to ? `<span class="route-badge">
+          ${from ? `<strong>${esc(from)}</strong>` : ''}
+          ${from && to ? `<span class="route-arrow">→</span>` : ''}
+          ${to ? `<strong>${esc(to)}</strong>` : ''}
+        </span>` : '—'}</td>
+        <td>${date ? esc(date) : '—'}${time ? `<br><span style="color:var(--ink-5);font-size:11px">⏰ ${esc(time)}</span>` : ''}</td>
+        <td>${esc(reason) || '—'}</td>
+        <td style="max-width:220px">${esc(purposeRemark) || '—'}</td>
+      </tr>`;
+    });
+    html += `</tbody></table></div></div>`;
+  }
+
+  /* ── Stay details ── */
+  const stayBookings = sub.stayBooking || sub.stayDetails || [];
+  if (stayBookings.length) {
+    const stayKeys = [...new Set(stayBookings.flatMap(b => Object.keys(b)))];
+    html += `<div class="card-section">
+      <div class="section-label"><span class="section-label-icon">🏨</span>Stay Details</div>
+      <div class="table-wrap"><table class="data-table">
+        <thead><tr>${stayKeys.map(k => `<th>${esc(k)}</th>`).join('')}</tr></thead>
+        <tbody>${stayBookings.map(b => `<tr>${stayKeys.map(k => `<td>${b[k] ? esc(String(b[k])) : '—'}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table></div></div>`;
+  }
+
+  /* ── Approval chain ── */
+  // Always show chain for rejected/cancelled so user knows what happened.
+  const workflowStepsOuter   = sub.approvalFlow?.steps || [];
+  const hasChainData = approvers.length > 0 || ['rejected','cancelled'].includes((sub.displayStatus||'').toLowerCase());
+  if (hasChainData) {
+    const workflowSteps   = workflowStepsOuter;
+    const approverActions = sub.approvalFlow?.approverActions || {};
+    const ds = (sub.displayStatus || '').toLowerCase();
+    const ps = pendingStage || '';
+
+    const allApproved  = ds === 'pending' || ds === 'completed';
+    const isRejected   = ds === 'rejected';
+    const isCancelled  = ds === 'cancelled';
+
+    {
+      let chainBanner = '';
+
+      if (allApproved) {
+        chainBanner = `<div class="chain-banner chain-banner-approved">
+          <span class="chain-banner-icon">✓</span>
+          <span>All approvals received — <strong>request approved</strong></span>
+        </div>`;
+      } else if (isCancelled) {
+        // Cancelled — who cancelled: prefer threadSummary.lastActor, then overall status field
+        const ts          = sub.approvalFlow?.threadSummary || {};
+        const cancelActor = ts.lastActor || ts.rejectedBy || '';
+        const cancelDate  = ts.lastActorDate ? ` on ${formatDate(ts.lastActorDate)}` : '';
+        chainBanner = `<div class="chain-banner chain-banner-rejected">
+          <span class="chain-banner-icon">✕</span>
+          <span><strong>Request cancelled</strong>${cancelActor
+            ? ` by <span class="chain-banner-email">${esc(cancelActor)}</span><span style="margin-left:6px;font-size:12px;opacity:0.75">${esc(cancelDate)}</span>`
+            : ' by the requester'}</span>
+        </div>`;
+      } else if (isRejected) {
+        // Rejected — who declined: walk workflowSteps for DENY, then threadSummary, then pendingStage
+        const ts = sub.approvalFlow?.threadSummary || {};
+        let rejBanner = '';
+
+        // Source 1: live thread step with DENY action matched to a known approver
+        if (workflowSteps && workflowSteps.length > 0) {
+          for (const apv of approvers) {
+            const apEmail = (apv.email || '').toLowerCase().trim();
+            const step    = workflowSteps.find(s => (s.email || '').toLowerCase().trim() === apEmail);
+            const act     = (step?.action || '').toUpperCase();
+            if (act === 'DENY' || act === 'DENIED' || act === 'REJECT' || act === 'REJECTED') {
+              const dateStr = step.actionDate ? formatDate(step.actionDate) : '';
+              rejBanner = `<div class="chain-banner chain-banner-rejected">
+                <span class="chain-banner-icon">✕</span>
+                <span>Declined by <strong>${esc(apv.label)}</strong><span class="chain-banner-email">${esc(apv.email)}</span>${dateStr ? `<span style="margin-left:6px;font-size:12px;opacity:0.75"> on ${esc(dateStr)}</span>` : ''}</span>
+              </div>`;
+              break;
+            }
+          }
+        }
+
+        // Source 2: threadSummary.rejectedBy (may not match a known approver email)
+        if (!rejBanner && ts.rejectedBy) {
+          const dateStr = ts.rejectedAt ? formatDate(ts.rejectedAt) : '';
+          // Try to find the label for this email
+          const matchedApv = approvers.find(a => (a.email || '').toLowerCase().trim() === ts.rejectedBy);
+          const label = matchedApv ? matchedApv.label : 'Approver';
+          rejBanner = `<div class="chain-banner chain-banner-rejected">
+            <span class="chain-banner-icon">✕</span>
+            <span>Declined by <strong>${esc(label)}</strong><span class="chain-banner-email">${esc(ts.rejectedBy)}</span>${dateStr ? `<span style="margin-left:6px;font-size:12px;opacity:0.75"> on ${esc(dateStr)}</span>` : ''}</span>
+          </div>`;
+        }
+
+        // Source 3: pendingStage string — handles both:
+        //   "Declined by Admin"           (no email — admin override)
+        //   "Declined by L1: some@pw.live" (with email — approver action)
+        if (!rejBanner) {
+          const declinedWithEmail = ps.match(/^declined by ([^:]+):\s*(.+)$/i);
+          const declinedNoEmail   = !declinedWithEmail && ps.match(/^declined by (.+)$/i);
+
+          if (declinedWithEmail) {
+            rejBanner = `<div class="chain-banner chain-banner-rejected">
+              <span class="chain-banner-icon">✕</span>
+              <span>Declined by <strong>${esc(declinedWithEmail[1].trim())}</strong><span class="chain-banner-email">${esc(declinedWithEmail[2].trim())}</span></span>
+            </div>`;
+          } else if (declinedNoEmail) {
+            // e.g. "Declined by Admin" — show actor name prominently, no email chip
+            rejBanner = `<div class="chain-banner chain-banner-rejected">
+              <span class="chain-banner-icon">✕</span>
+              <span>Declined by <strong>${esc(declinedNoEmail[1].trim())}</strong></span>
+            </div>`;
+          } else if (ts.lastActor) {
+            const dateStr = ts.lastActorDate ? formatDate(ts.lastActorDate) : '';
+            rejBanner = `<div class="chain-banner chain-banner-rejected">
+              <span class="chain-banner-icon">✕</span>
+              <span><strong>Request declined</strong> by <span class="chain-banner-email">${esc(ts.lastActor)}</span>${dateStr ? `<span style="margin-left:6px;font-size:12px;opacity:0.75"> on ${esc(dateStr)}</span>` : ''}</span>
+            </div>`;
+          } else {
+            rejBanner = `<div class="chain-banner chain-banner-rejected">
+              <span class="chain-banner-icon">✕</span>
+              <span><strong>Request declined</strong></span>
+            </div>`;
+          }
+        }
+        chainBanner = rejBanner;
+      } else {
+        // ── Active: prefer live thread/workflow step data ──────────────────────
+        let bannerBuilt = false;
+
+        if (workflowSteps && workflowSteps.length > 0) {
+          for (let ai = 0; ai < approvers.length; ai++) {
+            const apv     = approvers[ai];
+            const apEmail = (apv.email || '').toLowerCase().trim();
+            const step    = workflowSteps.find(s => (s.email || '').toLowerCase().trim() === apEmail);
+            const act     = (step?.action || '').toUpperCase();
+
+            if (act === 'DENY' || act === 'DENIED' || act === 'REJECT' || act === 'REJECTED') {
+              chainBanner = `<div class="chain-banner chain-banner-rejected">
+                <span class="chain-banner-icon">✕</span>
+                <span>Declined by <strong>${esc(apv.label)}</strong><span class="chain-banner-email">${esc(apv.email)}</span></span>
+              </div>`;
+              bannerBuilt = true;
+              break;
+            }
+
+            if (act !== 'APPROVE' && act !== 'APPROVED') {
+              chainBanner = `<div class="chain-banner chain-banner-pending">
+                <span class="chain-banner-icon">⏳</span>
+                <span>Awaiting approval from <strong>${esc(apv.label)}</strong><span class="chain-banner-email">${esc(apv.email)}</span></span>
+              </div>`;
+              bannerBuilt = true;
+              break;
+            }
+          }
+
+          if (!bannerBuilt) {
+            chainBanner = `<div class="chain-banner chain-banner-approved">
+              <span class="chain-banner-icon">✓</span>
+              <span>All approvals received — <strong>request approved</strong></span>
+            </div>`;
+            bannerBuilt = true;
+          }
+        }
+
+        if (!bannerBuilt) {
+          const pendingMatch  = ps.match(/^pending with ([^:]+):\s*(.+)$/i);
+          const declinedMatch = ps.match(/^declined by ([^:]+):\s*(.+)$/i);
+
+          if (declinedMatch) {
+            const role  = declinedMatch[1].trim();
+            const email = declinedMatch[2].trim();
+            chainBanner = `<div class="chain-banner chain-banner-rejected">
+              <span class="chain-banner-icon">✕</span>
+              <span>Declined by <strong>${esc(role)}</strong><span class="chain-banner-email">${esc(email)}</span></span>
+            </div>`;
+          } else if (pendingMatch) {
+            const role  = pendingMatch[1].trim();
+            const email = pendingMatch[2].trim();
+            chainBanner = `<div class="chain-banner chain-banner-pending">
+              <span class="chain-banner-icon">⏳</span>
+              <span>Awaiting approval from <strong>${esc(role)}</strong><span class="chain-banner-email">${esc(email)}</span></span>
+            </div>`;
+          } else if (ps && !/^(done|completed|unknown)$/i.test(ps)) {
+            chainBanner = `<div class="chain-banner chain-banner-pending">
+              <span class="chain-banner-icon">⏳</span>
+              <span>${esc(ps)}</span>
+            </div>`;
+          }
+        }
+      }
+
+      // Urgency chain-type label
+      const chainTypeLabel =
+        isSameDay  ? '🚀 Same-day travel — L1 → CXO' :
+        isUrgent   ? '⚡ Urgent travel (24–72 hrs) — L1 → HOD' :
+                     '🕐 Normal (after 3 days) — L1 → L2';
+
+      html += `<div class="card-section">
+        <div class="section-label"><span class="section-label-icon">✅</span>Approval Chain <span style="font-size:11px;font-weight:500;color:var(--ink-4);margin-left:8px;font-family:'DM Sans',sans-serif;">${esc(chainTypeLabel)}</span></div>
+        ${chainBanner}
+        <div class="timeline-wrap">`;
+
+      approvers.forEach((ap, i) => {
+        let sc;
+        if (allApproved) {
+          sc = 'done';
+        } else {
+          sc = resolveStepClass(ap, i, sub.displayStatus, pendingStage, approvers, workflowSteps, approverActions);
+        }
+        const dot = sc === 'done' ? '✓' : sc === 'rejected' ? '✕' : (i + 1);
+        const st  = sc === 'done' ? 'Approved' : sc === 'rejected' ? 'Declined' : sc === 'active' ? 'Pending' : '—';
+
+        const apEmail  = (ap.email || '').toLowerCase().trim();
+        const stepData = workflowSteps.find(s => (s.email || '').toLowerCase().trim() === apEmail);
+        const dateStr  = stepData?.actionDate
+          ? `<div class="tl-date">${esc(formatDate(stepData.actionDate))}</div>`
+          : '';
+
+        html += `<div class="tl-step ${sc}">
+          <div class="tl-dot">${dot}</div>
+          <div class="tl-label">${esc(ap.label)}</div>
+          <div class="tl-email" title="${esc(ap.email)}">${esc(ap.email)}</div>
+          <div class="tl-status">${st}</div>
+          ${dateStr}
+        </div>`;
+      });
+
+      html += `</div></div>`;
+    }
+  }
+
+  /* ── Footer ── */
+  html += `<div class="card-footer">
+    <span class="meta-item">Submitted <strong>${formatDate(sub.createdAt)}</strong></span>
+    ${sub.updatedAt && sub.updatedAt !== sub.createdAt ? `<span class="meta-item">Updated <strong>${formatDate(sub.updatedAt)}</strong></span>` : ''}
+    ${sub.spent ? `<span class="meta-item">Spent <strong>${esc(String(sub.spent))}</strong></span>` : ''}
+    <span class="meta-item">ID <strong style="font-family:'JetBrains Mono',monospace;font-size:11px">${esc(String(sub.id))}</strong></span>
+  </div></div>`;
+
+  return html;
+}
+
+/*
+ * Determine timeline step class.
+ * Priority: use per-step workflow actions from the submission thread/workflow API when
+ * available, then fall back to server-computed pendingStage.
+ *
+ * workflowSteps: array of { email, action: "APPROVE"|"DENY"|"PENDING"|"", actionDate, ... }
+ * ap object now carries a `roleKey` field set in renderCard.
+ */
+function resolveStepClass(ap, idx, displayStatus, pendingStage, allApprovers, workflowSteps, approverActions) {
+  const ds = (displayStatus || '').toLowerCase();
+
+  // ── Source 1: per-step workflow / thread API data ────────────────────
+  if (workflowSteps && workflowSteps.length > 0) {
+    const apEmail = (ap.email || '').toLowerCase().trim();
+    const match   = workflowSteps.find(s =>
+      s.email && s.email.toLowerCase().trim() === apEmail
+    );
+
+    if (match) {
+      const act = (match.action || '').toUpperCase();
+      if (act === 'APPROVE' || act === 'APPROVED') return 'done';
+      if (act === 'DENY'    || act === 'DENIED' || act === 'REJECT' || act === 'REJECTED') return 'rejected';
+      if (act === 'PENDING') return 'active';
+      return 'active';
+    } else {
+      // No thread entry for this approver.
+      // For rejected/cancelled: check if a prior approver denied — steps after the denier are unreached.
+      if (ds === 'rejected' || ds === 'cancelled') {
+        // Find which approver in the chain has a DENY action
+        const denier = allApprovers.findIndex(a => {
+          const ae = (a.email || '').toLowerCase().trim();
+          const s  = workflowSteps.find(x => (x.email || '').toLowerCase().trim() === ae);
+          const ac = (s?.action || '').toUpperCase();
+          return ac === 'DENY' || ac === 'DENIED' || ac === 'REJECT' || ac === 'REJECTED';
+        });
+        // Approvers before the denier approved; denier is rejected; after denier are unreached ('')
+        if (denier >= 0) {
+          if (idx < denier)  return 'done';
+          if (idx === denier) return 'rejected';
+          return '';  // unreached
+        }
+        // No DENY in thread — admin rejected or cancelled externally.
+        // Approvers with an APPROVE entry are 'done'; first unapproved = where it stopped.
+        const prevApprovers = allApprovers.slice(0, idx);
+        const allPrevApproved = prevApprovers.every(prev => {
+          const ae = (prev.email || '').toLowerCase().trim();
+          const s  = workflowSteps.find(x => (x.email || '').toLowerCase().trim() === ae);
+          return s && (s.action || '').toUpperCase() === 'APPROVE';
+        });
+        // First approver who didn't yet act = the pending one when admin cut it
+        if (allPrevApproved && ds === 'rejected') return 'rejected';
+        return '';
+      }
+
+      // Active workflow: check if it's this approver's turn
+      const prevApprovers = allApprovers.slice(0, idx);
+      const allPrevApproved = prevApprovers.every(prev => {
+        const prevEmail = (prev.email || '').toLowerCase().trim();
+        const prevMatch = workflowSteps.find(s =>
+          s.email && s.email.toLowerCase().trim() === prevEmail
+        );
+        return prevMatch && (prevMatch.action || '').toUpperCase() === 'APPROVE';
+      });
+      if (allPrevApproved && idx > 0) return 'active';
+      if (idx === 0 && workflowSteps.length === 0) return 'active';
+      if (ds === 'completed') return 'done';
+      return '';
+    }
+  }
+
+  // ── Source 2: per-approver action from hidden submission fields ─────────
+  // roleKey is set by renderCard: 'l1' | 'l2' | 'hod'
+  const roleKey = ap.roleKey || '';
+  const keyMap  = { 'l1 approver': 'l1', 'l2 approver': 'l2', 'hod approver': 'hod', 'cxo approver': 'hod' };
+  const derivedKey = roleKey || keyMap[(ap.label || '').toLowerCase()] || '';
+
+  if (approverActions && derivedKey && approverActions[derivedKey]) {
+    const act = approverActions[derivedKey].toLowerCase();
+    if (act === 'approved')                    return 'done';
+    if (act === 'declined' || act === 'denied') return 'rejected';
+    if (act === 'pending')                      return 'active';
+  }
+
+  // ── Source 3: derive from pendingStage string ─────────────────────────
+  const ps = (pendingStage || '').toLowerCase();
+
+  if (ds === 'completed') return 'done';
+  // For cancelled with no thread data — show all approver slots as unreached
+  if (ds === 'cancelled') return '';
+
+  // Parse "Declined by L1/L2/HOD: email" from pendingStage
+  if (ps.includes('declined by')) {
+    const decliningRoleKey =
+      ps.includes('l1')  ? 'l1' :
+      ps.includes('l2')  ? 'l2' :
+      ps.includes('hod') || ps.includes('cxo') ? 'hod' : '';
+
+    // No specific role (e.g. "Declined by Admin") — mark the pending step as rejected
+    if (!decliningRoleKey) {
+      return ds === 'rejected' ? 'rejected' : '';
+    }
+
+    const presentKeys = allApprovers.map(a => a.roleKey || keyMap[(a.label || '').toLowerCase()]).filter(Boolean);
+    const selfIdx     = presentKeys.indexOf(derivedKey);
+    const declineIdx  = presentKeys.indexOf(decliningRoleKey);
+
+    if (selfIdx < 0 || declineIdx < 0) return '';
+    if (selfIdx < declineIdx)  return 'done';
+    if (selfIdx === declineIdx) return 'rejected';
+    return '';
+  }
+
+  if (!ps || ps === 'unknown') return '';
+
+  // Parse "Pending with L1/L2/HOD: email"
+  const activeKey =
+    ps.includes('with l1')  ? 'l1'  :
+    ps.includes('with l2')  ? 'l2'  :
+    ps.includes('with hod') ? 'hod' :
+    ps.includes('with cxo') ? 'hod' : '';
+
+  if (!activeKey) return '';
+
+  const presentKeys = allApprovers.map(a => a.roleKey || keyMap[(a.label || '').toLowerCase()]).filter(Boolean);
+  const activeIdx   = presentKeys.indexOf(activeKey);
+  const selfIdx     = presentKeys.indexOf(derivedKey);
+
+  if (selfIdx < 0)           return '';
+  if (selfIdx < activeIdx)   return 'done';
+  if (selfIdx === activeIdx) return 'active';
+  return '';
+}
+
+/* ── Helpers ── */
+function statusDisplay(displayStatus) {
+  const map = {
+    'Completed':           { cls: 'status-approved', dot: '●', label: 'Completed'       },
+    'Approved':            { cls: 'status-approved', dot: '●', label: 'Approved'         },
+    'Waiting for Approval':{ cls: 'status-active',   dot: '●', label: 'Awaiting Approval'},
+    'Pending':             { cls: 'status-pending',  dot: '◐', label: 'Pending Vendor'   },
+    'On Hold':             { cls: 'status-pending',  dot: '⏸', label: 'On Hold'          },
+    'Rejected':            { cls: 'status-rejected', dot: '✕', label: 'Rejected'         },
+    'Cancelled':           { cls: 'status-rejected', dot: '✕', label: 'Cancelled'        },
+  };
+  return map[displayStatus] || { cls: 'status-pending', dot: '◐', label: displayStatus || 'Pending' };
+}
+
+function formatDate(d) {
+  if (!d) return '';
+  try {
+    return new Date(d).toLocaleString('en-IN', {
+      day: 'numeric', month: 'short', year: 'numeric',
+      hour: '2-digit', minute: '2-digit'
+    });
+  } catch { return d; }
+}
+
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>
