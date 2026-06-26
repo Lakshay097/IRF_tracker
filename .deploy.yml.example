@@ -1,0 +1,6 @@
+# Optional — only commit as .deploy.yml when values differ from defaults.
+# port: 3000
+# health_path: /health
+# cpu: 256
+# memory: 512
+# node_version: 20   # Node.js apps only; set nixPkgs in nixpacks.toml to match

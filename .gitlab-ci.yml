@@ -1,0 +1,25 @@
+# Vibecraft deploy trigger — shipped in each app repo from the template.
+# Canonical source: penpencil-services/vibecraft/platform/ci/trigger-jenkins.yml
+# Do not customize; DevOps updates the platform file and re-syncs the template.
+#
+# GitLab.com SaaS shared runners are disabled for this group, and Jenkins is
+# private, so the pipeline runs on an in-infra runner (platform-runner-1) that
+# can reach https://jenkins.penpencil.co and triggers the shared
+# `deploy-vibecode-app` job via the Generic Webhook Trigger plugin.
+#
+# The actual build/deploy (nixpacks -> ECR -> terraform -> ECS) happens in
+# Jenkins; this file only forwards "deploy <app>@<sha>" to it.
+
+workflow:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+
+trigger-jenkins-deploy:
+  stage: deploy
+  tags: [platform-runner-1]          # runner with a network route to private Jenkins
+  image: public.ecr.aws/itx-devops/curlimages_curl:latest
+  script:
+    - |
+      curl -fsS -X POST \
+        -H "token: ${JENKINS_TOKEN}" \
+        "https://jenkins.penpencil.co/generic-webhook-trigger/invoke?appSlug=${CI_PROJECT_NAME}&commitSha=${CI_COMMIT_SHA}&branch=${CI_COMMIT_BRANCH}&repoUrl=${CI_PROJECT_URL}.git"
