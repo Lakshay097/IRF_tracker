@@ -1,6 +1,6 @@
-# <App Name>
+# Travel Desk Tracker
 
-Vibecraft app — deploys to `https://<slug>.vibe.penpencil.guru` on push to `main`.
+Vibecraft app — deploys to `https://travel-desk-tracker.vibe.penpencil.guru` on push to `main`.
 
 This template is **stack-agnostic**: deploy contract files only, no application code. Pick your language when you scaffold (Node, Python, Go, etc.).
 
@@ -34,4 +34,4 @@ This template is **stack-agnostic**: deploy contract files only, no application 
 
 ## Handoff to DevOps
 
-Commit `.env.example` with every env var your app reads. DevOps creates SSM params under `/vibecraft/<slug>/`.
+Commit `.env.example` with every env var your app reads. DevOps creates SSM params under `/vibecraft/travel-desk-tracker/`.

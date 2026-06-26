@@ -13,7 +13,7 @@ description: >-
 
 **Source of truth:** [`docs/vibecoder-guide.md`](../../docs/vibecoder-guide.md) in this repo. This skill lives at `.agents/skills/vibecraft-compatible/SKILL.md`.
 
-Apps deploy to `https://<slug>.vibe.penpencil.guru` via the standard `.gitlab-ci.yml` trigger. Push to `main` triggers deploy. Do not customize `.gitlab-ci.yml`.
+Apps deploy to `https://travel-desk-tracker.vibe.penpencil.guru` via the standard `.gitlab-ci.yml` trigger. Push to `main` triggers deploy. Do not customize `.gitlab-ci.yml`.
 
 **Stack:** Any language [nixpacks](https://nixpacks.com) supports (Node, Python, Go, Ruby, Rust, Java, …). Configure runtime in `nixpacks.toml`.
 
@@ -23,10 +23,10 @@ Derive from the GitLab project path (not display name):
 
 - **Slug** = path lowercased, `_` → `-`
 - Example: `penpencil-services/vibecraft/vibecrafter-himanshu` → `vibecrafter-himanshu`
-- **Live URL:** `https://<slug>.vibe.penpencil.guru`
-- **SSM prefix:** `/vibecraft/<slug>/`
+- **Live URL:** `https://travel-desk-tracker.vibe.penpencil.guru`
+- **SSM prefix:** `/vibecraft/travel-desk-tracker/`
 
-Use `<slug>` in `.env.example`, `HANDOFF.md`, and OAuth callback URLs.
+Use `travel-desk-tracker` in `.env.example`, `HANDOFF.md`, and OAuth callback URLs.
 
 ---
 
@@ -57,7 +57,7 @@ Create or verify at **repository root**:
 - Dependency manifest — `package.json`, `requirements.txt`, `go.mod`, etc.
 - `.gitignore` including `.env`
 
-Use templates below for the **chosen** stack. Replace `<slug>` with sanitized GitLab project path.
+Use templates below for the **chosen** stack. Replace `travel-desk-tracker` with sanitized GitLab project path.
 
 ### 2. Existing app — audit
 
@@ -71,7 +71,7 @@ Run §9 verification when the app has enough code to build.
 
 ### 3. Handoff — verify for DevOps
 
-Confirm `.env.example` lists every key for SSM `/vibecraft/<slug>/` for the app's **persistence tier** (§5).
+Confirm `.env.example` lists every key for SSM `/vibecraft/travel-desk-tracker/` for the app's **persistence tier** (§5).
 
 Always include:
 
@@ -87,7 +87,7 @@ No manual `CREATE DATABASE` or SSM writes for these four keys. Every app receive
 **MongoDB tier (legacy)** — DevOps still sets:
 
 - `MONGODB_URI` (SecureString)
-- `MONGODB_DB_NAME` (String — `vibecraft_<slug>`)
+- `MONGODB_DB_NAME` (String — `vibecraft_travel-desk-tracker`)
 
 **Cache-only tier** — use Postgres+Valkey vars; apps use Valkey only and skip `DATABASE_URL` in code.
 
@@ -97,8 +97,8 @@ Ship or update `docs/HANDOFF.md` with slug, live URL, SSM table, OAuth callbacks
 
 After scaffold or handoff, **tell the user** (in plain language):
 
-- **Live app URL:** `https://<slug>.vibe.penpencil.guru` (clickable once deployed)
-- **Production logs:** [Grafana Vibecraft Logs](https://platform-grafana.penpencil.co/dashboards/f/vibecraft/vibecraft) (VPN required) — select their app in the **app** dropdown, or use LogQL `{source="vibecraft", app="<slug>"}`
+- **Live app URL:** `https://travel-desk-tracker.vibe.penpencil.guru` (clickable once deployed)
+- **Production logs:** [Grafana Vibecraft Logs](https://platform-grafana.penpencil.co/dashboards/f/vibecraft/vibecraft) (VPN required) — select their app in the **app** dropdown, or use LogQL `{source="vibecraft", app="travel-desk-tracker"}`
 
 Whenever the user asks about logs, errors, crashes, or "is it working" after deploy, point them to **Grafana only**. Do not mention CloudWatch to vibecoders — that path is DevOps-only (see § View logs).
 
@@ -334,9 +334,9 @@ rg 'process\.env\.|os\.environ|os\.getenv' --type-add 'app:*.{js,ts,jsx,tsx,py,g
 ### Example — cache-only + app secrets
 
 ```dotenv
-# Production — DevOps loads into SSM /vibecraft/<slug>/
+# Production — DevOps loads into SSM /vibecraft/travel-desk-tracker/
 VALKEY_URL=redis://<provisioned-by-devops>
-VALKEY_KEY_PREFIX=vibecraft_<slug>:
+VALKEY_KEY_PREFIX=vibecraft_travel-desk-tracker:
 
 SESSION_SECRET=<random-32-plus-chars>
 NODE_ENV=production
@@ -346,9 +346,9 @@ PORT=3000
 ### Example — MongoDB
 
 ```dotenv
-# Production — DevOps loads into SSM /vibecraft/<slug>/
+# Production — DevOps loads into SSM /vibecraft/travel-desk-tracker/
 MONGODB_URI=mongodb+srv://<provisioned-by-devops>
-MONGODB_DB_NAME=vibecraft_<slug>
+MONGODB_DB_NAME=vibecraft_travel-desk-tracker
 
 PORT=3000
 NODE_ENV=production
@@ -418,7 +418,7 @@ Examples: Express `app.get('/health', ...)`, FastAPI `@app.get("/health")`.
 ### Persistence (per tier)
 
 - [ ] Correct keys in `.env.example` for chosen tier
-- [ ] `MONGODB_DB_NAME` / `DATABASE_NAME` / `VALKEY_KEY_PREFIX` use `vibecraft_<slug>` pattern
+- [ ] `MONGODB_DB_NAME` / `DATABASE_NAME` / `VALKEY_KEY_PREFIX` use `vibecraft_travel-desk-tracker` pattern
 - [ ] Local dev tested
 
 ### Build-time
@@ -460,7 +460,7 @@ Also eyeball `engines.node`: the `nixpacks_<N>` major must satisfy it. `nodejs_2
 Reproduces the CI `Build (nixpacks)` stage exactly, including the pinned Node — the only check that catches every build-environment issue.
 
 ```bash
-SLUG=<slug>
+SLUG=travel-desk-tracker
 nixpacks build . --name "${SLUG}-verify"          # add --env NIXPACKS_NODE_VERSION=<v> if .deploy.yml sets node_version
 docker run --rm -d -e PORT=3000 -p 3000:3000 --name "${SLUG}-verify" "${SLUG}-verify"
 sleep 5
@@ -490,24 +490,24 @@ After deploy, container stdout/stderr is collected in CloudWatch and shipped to 
 | Resource | Location |
 |----------|----------|
 | Grafana dashboard | [Vibecraft Logs](https://platform-grafana.penpencil.co/dashboards/f/vibecraft/vibecraft) (VPN required) |
-| LogQL (Explore) | `{source="vibecraft", app="<slug>"}` |
-| CloudWatch (DevOps backup only — do not tell vibecoders) | `/ecs/vibecraft/<slug>` in account `539436019547` (5-day retention) |
+| LogQL (Explore) | `{source="vibecraft", app="travel-desk-tracker"}` |
+| CloudWatch (DevOps backup only — do not tell vibecoders) | `/ecs/vibecraft/travel-desk-tracker` in account `539436019547` (5-day retention) |
 
 **Tail logs:**
 
 1. Open the [Vibecraft Logs](https://platform-grafana.penpencil.co/dashboards/f/vibecraft/vibecraft) dashboard.
-2. Select your app from the **app** dropdown (`<slug>` = GitLab project path lowercased, `_` → `-`).
+2. Select your app from the **app** dropdown (`travel-desk-tracker` = GitLab project path lowercased, `_` → `-`).
 3. Optionally filter with the **Search** box (substring match).
 
 **LogQL examples** (Grafana Explore):
 
 ```logql
-{source="vibecraft", app="<slug>"}
-{source="vibecraft", app="<slug>"} |= "error"
-{source="vibecraft", app="<slug>"} | json | level="error"
+{source="vibecraft", app="travel-desk-tracker"}
+{source="vibecraft", app="travel-desk-tracker"} |= "error"
+{source="vibecraft", app="travel-desk-tracker"} | json | level="error"
 ```
 
-Replace `<slug>` with your app slug. Logs typically appear within ~2–4 minutes of the app emitting them.
+Replace `travel-desk-tracker` with your app slug. Logs typically appear within ~2–4 minutes of the app emitting them.
 
 When helping users debug deploy issues, suggest checking logs here before opening a DevOps ticket.
 
@@ -552,7 +552,7 @@ When helping users debug deploy issues, suggest checking logs here before openin
 | Resource | Location |
 |----------|----------|
 | Full guide | `docs/vibecoder-guide.md` |
-| App logs (Grafana) | [Vibecraft Logs](https://platform-grafana.penpencil.co/dashboards/f/vibecraft/vibecraft) — `{source="vibecraft", app="<slug>"}` |
+| App logs (Grafana) | [Vibecraft Logs](https://platform-grafana.penpencil.co/dashboards/f/vibecraft/vibecraft) — `{source="vibecraft", app="travel-desk-tracker"}` |
 | Stack examples | `examples/README.md` |
 | Create app (DevOps) | `scripts/create-vibecraft-app.sh` |
-| SSM path | `/vibecraft/<slug>/<KEY>` |
+| SSM path | `/vibecraft/travel-desk-tracker/<KEY>` |

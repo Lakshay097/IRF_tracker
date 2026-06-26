@@ -1,8 +1,8 @@
-# <App Name>
+# Travel Desk Tracker
 
-Vibecraft app — deploys to `https://<slug>.vibe.penpencil.guru` on push to `main`.
+Vibecraft app — deploys to `https://travel-desk-tracker.vibe.penpencil.guru` on push to `main`.
 
-**Agents:** After scaffold or handoff, tell the user their live URL and that production logs are in [Grafana Vibecraft Logs](https://platform-grafana.penpencil.co/dashboards/f/vibecraft/vibecraft) (VPN required; filter app `<slug>`). On logs/errors/debug questions, point to Grafana only — not CloudWatch.
+**Agents:** After scaffold or handoff, tell the user their live URL and that production logs are in [Grafana Vibecraft Logs](https://platform-grafana.penpencil.co/dashboards/f/vibecraft/vibecraft) (VPN required; filter app `travel-desk-tracker`). On logs/errors/debug questions, point to Grafana only — not CloudWatch.
 
 ## What this is
 

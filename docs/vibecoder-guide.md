@@ -1,6 +1,6 @@
 # Vibecraft Vibecoder Guide
 
-How to build apps that deploy to `https://<slug>.vibe.penpencil.guru` via the shared Vibecraft platform.
+How to build apps that deploy to `https://travel-desk-tracker.vibe.penpencil.guru` via the shared Vibecraft platform.
 
 This guide is the canonical reference for the vibecoder compatibility contract. Apps under `penpencil-services/vibecraft/*` deploy via a standard `.gitlab-ci.yml` trigger in each app repo and Jenkins for build/deploy.
 
@@ -12,7 +12,7 @@ This guide is the canonical reference for the vibecoder compatibility contract. 
 |----------|----------|
 | Agent skill | `.agents/skills/vibecraft-compatible/SKILL.md` (this repo) |
 | GitLab group | `penpencil-services/vibecraft` |
-| Live URL pattern | `https://<slug>.vibe.penpencil.guru` |
+| Live URL pattern | `https://travel-desk-tracker.vibe.penpencil.guru` |
 
 ---
 
@@ -71,17 +71,17 @@ A push to `main` triggers the full pipeline. Each app repo includes a standard `
 3. **Jenkins** (`deploy-vibecode-app` job, shared library `vibecraft-platform`)
    - Resolves the app slug: GitLab project path lowercased, `_` → `-` (e.g. `vp_foundation_test` → `vp-foundation-test`).
    - Checks out the app at the commit SHA and reads optional `.deploy.yml`.
-   - Ensures ECR repository `vibecraft/<slug>` exists.
-   - **Build (nixpacks):** Fetches all SSM parameters under `/vibecraft/<slug>/` and passes them as `--env` flags so build-time variables (e.g. `NEXT_PUBLIC_*`, `VITE_*`) are available during the image build.
+   - Ensures ECR repository `vibecraft/travel-desk-tracker` exists.
+   - **Build (nixpacks):** Fetches all SSM parameters under `/vibecraft/travel-desk-tracker/` and passes them as `--env` flags so build-time variables (e.g. `NEXT_PUBLIC_*`, `VITE_*`) are available during the image build.
    - Builds with nixpacks using repo-root `nixpacks.toml` (Jenkins checks out your repo into workspace folder `app/`). Pins `linux/amd64`. For Node.js apps only, optional `.deploy.yml` `node_version` sets `NIXPACKS_NODE_VERSION`; all other stacks configure language/version in `nixpacks.toml`.
-   - Pushes image to `539436019547.dkr.ecr.ap-south-1.amazonaws.com/vibecraft/<slug>:<sha>`.
+   - Pushes image to `539436019547.dkr.ecr.ap-south-1.amazonaws.com/vibecraft/travel-desk-tracker:<sha>`.
 
 4. **Terraform** (`terraform/app/` in the platform repo)
    - Creates or updates per-app resources: target group, ALB listener rule, ECS service, task definition, IAM, CloudWatch logs.
    - Injects SSM parameters as ECS `secrets` at **runtime** (same keys as build time).
    - Waits for ECS service steady state and runs an HTTPS smoke test against `health_path`.
 
-5. **Live** — App is reachable at `https://<slug>.vibe.penpencil.guru` behind the shared ALB with TLS terminated at the load balancer.
+5. **Live** — App is reachable at `https://travel-desk-tracker.vibe.penpencil.guru` behind the shared ALB with TLS terminated at the load balancer.
 
 ### Handoff before first deploy
 
@@ -100,8 +100,8 @@ Vibecraft app logs are shipped from CloudWatch to the production Loki stack ever
 | Resource | Location |
 |----------|----------|
 | Grafana dashboard | [Vibecraft Logs](https://platform-grafana.penpencil.co/dashboards/f/vibecraft/vibecraft) |
-| LogQL (Explore) | `{source="vibecraft", app="<your-slug>"}` |
-| CloudWatch (DevOps backup only — do not tell vibecoders) | `/ecs/vibecraft/<your-slug>` in account `539436019547` (5-day retention) |
+| LogQL (Explore) | `{source="vibecraft", app="travel-desk-tracker"}` |
+| CloudWatch (DevOps backup only — do not tell vibecoders) | `/ecs/vibecraft/travel-desk-tracker` in account `539436019547` (5-day retention) |
 
 **Your app slug** is your GitLab project path lowercased with `_` → `-` (same as the deploy URL hostname).
 
@@ -119,7 +119,7 @@ Vibecraft app logs are shipped from CloudWatch to the production Loki stack ever
 {source="vibecraft", app="rise-backend"} | json | level="error"
 ```
 
-New apps appear automatically — no dashboard or shipper config change when a new `/ecs/vibecraft/<slug>` log group is created.
+New apps appear automatically — no dashboard or shipper config change when a new `/ecs/vibecraft/travel-desk-tracker` log group is created.
 
 ---
 
@@ -141,7 +141,7 @@ Do **not** nest the whole project under monorepo-style subdirectories such as `w
 ### Repo rules
 
 - **Slug** = GitLab project `path` (not display name), lowercased, `_` → `-`.
-- **Live URL** = `https://<slug>.vibe.penpencil.guru`
+- **Live URL** = `https://travel-desk-tracker.vibe.penpencil.guru`
 - **`.gitlab-ci.yml`** is the standard deploy trigger from the app template — do not edit or remove it.
 - **`.env`** must be gitignored; never commit secrets or production URIs.
 
@@ -153,7 +153,7 @@ Do **not** nest the whole project under monorepo-style subdirectories such as `w
 
 | SSM path | Container env var | When injected |
 |----------|-------------------|---------------|
-| `/vibecraft/<slug>/<KEY>` | `KEY` (uppercase basename) | Build (nixpacks `--env`) **and** runtime (ECS secrets) |
+| `/vibecraft/travel-desk-tracker/<KEY>` | `KEY` (uppercase basename) | Build (nixpacks `--env`) **and** runtime (ECS secrets) |
 
 Example: `/vibecraft/my-app/MONGODB_URI` becomes `MONGODB_URI` in the container.
 
@@ -161,7 +161,7 @@ The slug in SSM paths uses the **sanitized** form (`my-new-app`, not `my_new_app
 
 ### Build-time vs runtime
 
-- **Build-time:** Jenkins reads all parameters under `/vibecraft/<slug>/` recursively and passes them to `nixpacks build --env`. Required for `NEXT_PUBLIC_*` (Next.js) and `VITE_*` (Vite) variables that are inlined at build time.
+- **Build-time:** Jenkins reads all parameters under `/vibecraft/travel-desk-tracker/` recursively and passes them to `nixpacks build --env`. Required for `NEXT_PUBLIC_*` (Next.js) and `VITE_*` (Vite) variables that are inlined at build time.
 - **Runtime:** The same SSM parameters are injected as ECS task secrets when the container starts.
 
 **Important:** Values passed to nixpacks at build time are baked into the image layers (`docker history`). Do not put values in SSM that must never appear in image layers unless you accept that trade-off. Prefer runtime-only injection for pure secrets when your framework allows it.
@@ -173,19 +173,19 @@ The slug in SSM paths uses the **sanitized** form (`my-new-app`, not `my_new_app
 3. Add a comment block indicating DevOps loads keys into SSM:
 
    ```dotenv
-   # Production — DevOps loads into SSM /vibecraft/<slug>/
+   # Production — DevOps loads into SSM /vibecraft/travel-desk-tracker/
    ```
 
-4. Include `MONGODB_DB_NAME=vibecraft_<slug>` (vibecoder sets the database name; DevOps copies as String).
+4. Include `MONGODB_DB_NAME=vibecraft_travel-desk-tracker` (vibecoder sets the database name; DevOps copies as String).
 5. Include all `NEXT_PUBLIC_*` and `VITE_*` keys your app needs at build time.
 6. Copy `.env.example` → `.env` locally for development (`.env` is gitignored).
 
 ### Minimum `.env.example` (MongoDB apps)
 
 ```dotenv
-# Production — DevOps loads into SSM /vibecraft/<slug>/
+# Production — DevOps loads into SSM /vibecraft/travel-desk-tracker/
 MONGODB_URI=mongodb+srv://<provisioned-by-devops>
-MONGODB_DB_NAME=vibecraft_<slug>
+MONGODB_DB_NAME=vibecraft_travel-desk-tracker
 
 # Runtime
 PORT=3000
@@ -234,7 +234,7 @@ Repeat for every key listed in the app's `.env.example`. Use `SecureString` for 
 
 ### Database naming
 
-- Pattern: `vibecraft_<slug>`
+- Pattern: `vibecraft_travel-desk-tracker`
 - Slug = GitLab project path lowercased, `_` → `-`
 - Example: project path `content_faculty_app` → database `vibecraft_content-faculty-app`
 
@@ -250,7 +250,7 @@ Then in your local `.env`:
 
 ```dotenv
 MONGODB_URI=mongodb://localhost:27017
-MONGODB_DB_NAME=vibecraft_<slug>
+MONGODB_DB_NAME=vibecraft_travel-desk-tracker
 ```
 
 **Option B — Personal Atlas:**
@@ -318,7 +318,7 @@ db = client[db_name]
 
 ## PostgreSQL + Valkey
 
-**Platform default:** Jenkins `Ensure datastores` stage runs on **every** deploy — creates `vibecraft_<slug>` Postgres database if missing and writes four SSM params. Injected at **build** (nixpacks) and **runtime** (ECS). MongoDB legacy apps also receive these vars (unused).
+**Platform default:** Jenkins `Ensure datastores` stage runs on **every** deploy — creates `vibecraft_travel-desk-tracker` Postgres database if missing and writes four SSM params. Injected at **build** (nixpacks) and **runtime** (ECS). MongoDB legacy apps also receive these vars (unused).
 
 ### Environment split
 
@@ -332,18 +332,18 @@ db = client[db_name]
 | Variable | SSM type | Who sets in prod |
 |----------|----------|------------------|
 | `DATABASE_URL` | SecureString | **Auto** (Jenkins each deploy) |
-| `DATABASE_NAME` | String | **Auto** (`vibecraft_<slug>`) |
+| `DATABASE_NAME` | String | **Auto** (`vibecraft_travel-desk-tracker`) |
 | `VALKEY_URL` | String | **Auto** |
-| `VALKEY_KEY_PREFIX` | String | **Auto** (`vibecraft_<slug>:`) |
+| `VALKEY_KEY_PREFIX` | String | **Auto** (`vibecraft_travel-desk-tracker:`) |
 
 ### Database naming
 
-- Pattern: `vibecraft_<slug>`
+- Pattern: `vibecraft_travel-desk-tracker`
 - Example: project path `content_faculty_app` → database `vibecraft_content-faculty-app`
 
 ### Valkey key prefix
 
-- Pattern: `vibecraft:<slug>:`
+- Pattern: `vibecraft:travel-desk-tracker:`
 - Every key must use this prefix in production
 - Example: `vibecraft:content-faculty-app:session:abc123`
 
@@ -352,9 +352,9 @@ db = client[db_name]
 ```dotenv
 # Auto-provisioned on deploy — placeholders only
 DATABASE_URL=postgresql://<auto-provisioned>
-DATABASE_NAME=vibecraft_<slug>
+DATABASE_NAME=vibecraft_travel-desk-tracker
 VALKEY_URL=redis://<auto-provisioned>
-VALKEY_KEY_PREFIX=vibecraft_<slug>:
+VALKEY_KEY_PREFIX=vibecraft_travel-desk-tracker:
 
 # Runtime
 PORT=3000
@@ -366,7 +366,7 @@ NODE_ENV=production
 ```bash
 docker run -d -p 5432:5432 --name vibecraft-pg \
   -e POSTGRES_USER=vibecraft -e POSTGRES_PASSWORD=localdev \
-  -e POSTGRES_DB=vibecraft_<slug> postgres:16
+  -e POSTGRES_DB=vibecraft_travel-desk-tracker postgres:16
 
 docker run -d -p 6379:6379 --name vibecraft-valkey valkey/valkey:8
 ```
@@ -374,10 +374,10 @@ docker run -d -p 6379:6379 --name vibecraft-valkey valkey/valkey:8
 Local `.env`:
 
 ```dotenv
-DATABASE_URL=postgresql://vibecraft:localdev@localhost:5432/vibecraft_<slug>
-DATABASE_NAME=vibecraft_<slug>
+DATABASE_URL=postgresql://vibecraft:localdev@localhost:5432/vibecraft_travel-desk-tracker
+DATABASE_NAME=vibecraft_travel-desk-tracker
 VALKEY_URL=redis://localhost:6379
-VALKEY_KEY_PREFIX=vibecraft_<slug>:
+VALKEY_KEY_PREFIX=vibecraft_travel-desk-tracker:
 ```
 
 ### Application code
@@ -632,7 +632,7 @@ Complete this checklist before opening a handoff ticket or pushing to `main` for
 ### MongoDB
 
 - [ ] App reads `MONGODB_URI` and `MONGODB_DB_NAME` from environment
-- [ ] `.env.example` has `MONGODB_DB_NAME=vibecraft_<slug>` with the correct slug
+- [ ] `.env.example` has `MONGODB_DB_NAME=vibecraft_travel-desk-tracker` with the correct slug
 - [ ] Local development tested against Docker MongoDB or personal Atlas
 
 ### Build-time variables
@@ -699,7 +699,7 @@ The `app-template` is **stack-agnostic** (skill + deploy files only). Invoke the
 Replace placeholders in:
 
 - `README.md` — app name, slug, live URL
-- `.env.example` — `MONGODB_DB_NAME=vibecraft_<slug>`
+- `.env.example` — `MONGODB_DB_NAME=vibecraft_travel-desk-tracker`
 - `nixpacks.toml` — replace the stub with your stack's config (or let the skill generate it)
 
 The template ships `.agents/skills/vibecraft-compatible/SKILL.md`. If you created the repo before this layout, ask DevOps for the current template files or create a fresh repo from the `app-template`.
