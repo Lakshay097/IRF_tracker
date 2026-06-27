@@ -1,10 +1,10 @@
 # Vibecraft deploy config for travel-desk-tracker
 
 [phases.setup]
-nixPkgs = ["nodejs"]
+nixPkgs = ["nodejs_22"]
 
 [phases.install]
-cmds = ["npm install"]
+cmds = ["npm ci"]
 
 [start]
 cmd = "node server.js"
