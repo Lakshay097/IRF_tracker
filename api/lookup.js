@@ -1,36 +1,8 @@
-import crypto from 'crypto';
+import { verifySessionToken, COOKIE_NAME, parseCookies } from '../lib/session.js';
 
-const COOKIE_NAME    = 'pw_session';
 const JOTFORM_BASE   = 'https://pw.jotform.com/API';
-const PAGE_LIMIT     = 1000;
+const PAGE_LIMIT     = 100;
 const LOOKBACK_DAYS  = 25;
-
-function parseCookies(req) {
-  const cookieHeader = req.headers.cookie || '';
-  return Object.fromEntries(
-    cookieHeader.split(';').map(v => v.trim()).filter(Boolean).map(v => {
-      const i = v.indexOf('=');
-      return [decodeURIComponent(v.slice(0, i)), decodeURIComponent(v.slice(i + 1))];
-    })
-  );
-}
-
-function verifySessionToken(token) {
-  try {
-    if (!token) return null;
-    const secret = process.env.SESSION_SECRET;
-    if (!secret) throw new Error('SESSION_SECRET is not configured');
-    const [payloadB64, sig] = token.split('.');
-    if (!payloadB64 || !sig) return null;
-    const expectedSig = crypto.createHmac('sha256', secret).update(payloadB64).digest('base64url');
-    if (sig !== expectedSig) return null;
-    const json = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
-    if (!json?.email || !json?.exp) return null;
-    if (Date.now() > json.exp) return null;
-    if (!String(json.email).toLowerCase().endsWith('@pw.live')) return null;
-    return json;
-  } catch { return null; }
-}
 
 function normalize(value) {
   return String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -111,13 +83,11 @@ function getApprovers(submission) {
 }
 
 // ── Thread parsing ────────────────────────────────────────────────────────────
-// Returns { steps, pendingStage, terminalEvent, rejectedBy, ... }
 function parseThread(threadList, approvers) {
   if (!Array.isArray(threadList) || threadList.length === 0) return { steps: [], pendingStage: null };
 
   const sorted = [...threadList].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
 
-  // Collect APPROVE_REJECT events in order
   const approvalEvents = sorted.filter(ev => ev?.actionType === 'APPROVE_REJECT');
 
   const steps = approvalEvents.map((ev, idx) => {
@@ -132,7 +102,6 @@ function parseThread(threadList, approvers) {
     if (!action && details.outcomeID != null)
       action = String(details.outcomeID) === '1' ? 'APPROVE' : 'DENY';
 
-    // Determine role by matching approvers
     let role = 'approver';
     const { l1, l2, hod } = approvers;
     if (l1 && normalize(l1) === normalize(email)) role = 'L1';
@@ -142,7 +111,7 @@ function parseThread(threadList, approvers) {
     return {
       email,
       name:       assigneeName,
-      action,     // 'APPROVE' | 'DENY' | ''
+      action,
       actionDate: ev.timestamp || '',
       stepId:     String(ev.elementID || idx),
       stepOrder:  idx,
@@ -151,13 +120,11 @@ function parseThread(threadList, approvers) {
     };
   });
 
-  // Build a per-approver action map from thread truth
   const actionMap = {};
   for (const step of steps) {
     if (step.email) actionMap[normalize(step.email)] = step.action;
   }
 
-  // Check for terminal COMPLETE event
   const completeEv = sorted.findLast?.(ev => ev?.actionType === 'COMPLETE') ||
     [...sorted].reverse().find(ev => ev?.actionType === 'COMPLETE');
   const terminalEvent = completeEv ? {
@@ -167,7 +134,6 @@ function parseThread(threadList, approvers) {
     date:     completeEv.timestamp   || '',
   } : null;
 
-  // Derive pendingStage from thread truth
   const { l1, l2, hod } = approvers;
   const getAction = email => email ? (actionMap[normalize(email)] || '') : '';
 
@@ -175,8 +141,6 @@ function parseThread(threadList, approvers) {
   const isDenied = v => v === 'DENY';
 
   let pendingStage = null;
-
-  const overall = { label: '' }; // checked by caller before this
 
   if (hod && !l1) {
     if      (isDenied(getAction(hod))) pendingStage = `Declined by HOD`;
@@ -208,7 +172,6 @@ function parseThread(threadList, approvers) {
     else                               pendingStage = `Pending with HOD`;
   }
 
-  // Append email to stage label
   if (pendingStage) {
     if (pendingStage.includes('L1') && l1)   pendingStage += `: ${l1}`;
     if (pendingStage.includes('L2') && l2)   pendingStage += `: ${l2}`;
@@ -223,8 +186,12 @@ async function fetchThread({ apiKey, submissionId }) {
   if (!submissionId) return [];
   try {
     const url = new URL(`${JOTFORM_BASE}/submission/${submissionId}/thread`);
-    url.searchParams.set('apiKey', apiKey);
-    const res = await fetch(url.toString());
+    const res = await fetch(url.toString(), {
+      headers: {
+        'APIKEY': apiKey,
+        'Content-Type': 'application/json'
+      }
+    });
     if (!res.ok) return [];
     const data = await res.json();
     if (Array.isArray(data)) return data;
@@ -314,8 +281,18 @@ function submissionContainsValue(submission, target, { partial = false } = {}) {
   return false;
 }
 
-function matchSubmission(submission, queryId, field, partial) {
+// NOTE: restrictToRequestId forces a non-admin caller to match ONLY on the
+// request ID fields (exact match). They cannot search by name, email,
+// department, approver, or any other PII field, and cannot use partial
+// matching. This is the access control: knowledge of the exact request ID
+// is what grants access, not ownership of the record.
+function matchSubmission(submission, queryId, field, partial, restrictToRequestId) {
   const values = getLookupValues(submission);
+
+  if (restrictToRequestId) {
+    return valuesMatch(values.requestId, queryId) || valuesMatch(values.initialRequestId, queryId);
+  }
+
   if (field) {
     const requestedField = normalize(field);
     let fieldValue = '';
@@ -336,21 +313,25 @@ function matchSubmission(submission, queryId, field, partial) {
 // ── Fetch submissions (with addWorkflowStatus=1) ──────────────────────────────
 async function fetchSubmissionPage({ apiKey, formId, offset, limit, cutoffDate }) {
   const url = new URL(`${JOTFORM_BASE}/form/${formId}/submissions`);
-  url.searchParams.set('apiKey', apiKey);
   url.searchParams.set('limit', String(limit));
   url.searchParams.set('offset', String(offset));
   url.searchParams.set('orderby[created_at]', 'desc');
-  url.searchParams.set('addWorkflowStatus', '1');         // ← key fix
+  url.searchParams.set('addWorkflowStatus', '1');
 
   if (cutoffDate) {
     url.searchParams.set('filter[created_at][gt]', cutoffDate.toISOString().slice(0, 10));
   }
 
-  const response = await fetch(url.toString());
+  const response = await fetch(url.toString(), {
+    headers: {
+      'APIKEY': apiKey,
+      'Content-Type': 'application/json'
+    }
+  });
   const text     = await response.text();
   let data;
   try { data = JSON.parse(text); } catch { throw new Error('Invalid response from Jotform'); }
-  if (!response.ok || data?.responseCode !== 200) throw new Error(data?.message || 'Failed to fetch submissions from Jotform');
+  if (!response.ok || data?.responseCode !== 200) throw new Error('Failed to fetch submissions from Jotform');
   return data?.content || [];
 }
 
@@ -371,15 +352,12 @@ async function buildResponse(submission, apiKey) {
 
   const submissionId = submission?.id || '';
 
-  // ── Single thread fetch ───────────────────────────────────────────────────
   let threadList  = [];
   if (apiKey && submissionId) threadList = await fetchThread({ apiKey, submissionId });
 
-  // Parse thread for step-level truth
   const { steps: workflowSteps, pendingStage: threadPendingStage, terminalEvent, actionMap } =
     parseThread(threadList, approvers);
 
-  // Overall-status overrides take priority, otherwise use thread-derived stage
   let finalPendingStage = threadPendingStage || 'Unknown';
   if (overall.key === 'hsgb3xk1njm' || normalize(overall.label) === 'done')                  finalPendingStage = 'Done';
   if (overall.key === 'tohiovnljo'  || normalize(overall.label) === 'pending from vendor')    finalPendingStage = 'Pending from Vendor';
@@ -389,7 +367,6 @@ async function buildResponse(submission, apiKey) {
 
   const displayStatus = getOverallDisplayStatus(submission, finalPendingStage);
 
-  // Per-approver statuses from thread actionMap
   const getApproverStatus = email => {
     if (!email || !actionMap) return 'Pending';
     const act = actionMap[normalize(email)];
@@ -399,13 +376,11 @@ async function buildResponse(submission, apiKey) {
   };
 
   return {
-    // Identity
     id:        submission?.id      || '',
     formId:    submission?.form_id || '',
     createdAt: submission?.created_at || '',
     updatedAt: submission?.updated_at || '',
 
-    // Request metadata
     requestId:            values.requestId,
     initialRequestId:     values.initialRequestId,
     typeOfRequest:        findAnswerByField(submission, 'Type of Request')                   || '',
@@ -417,7 +392,6 @@ async function buildResponse(submission, apiKey) {
     submittingOnBehalf:   findAnswerByField(submission, "Submitting on Someone's Behalf?")   || '',
     needOfStay:           findAnswerByField(submission, 'Need of Stay?')                     || '',
 
-    // Person
     employeeId:    values.employeeId,
     fullName:      values.fullName,
     officialEmail: values.officialEmail,
@@ -426,7 +400,6 @@ async function buildResponse(submission, apiKey) {
     designation:   findAnswerByField(submission, 'Designation') || '',
     costCenter:    findAnswerByField(submission, 'Cost center') || '',
 
-    // Status
     submissionStatus:   submission?.status || '',
     workflowStatus:     values.workflowStatus,
     workflowActionText: values.workflowActionText,
@@ -435,7 +408,6 @@ async function buildResponse(submission, apiKey) {
     pendingStage:       finalPendingStage,
     spent:              findAnswerByField(submission, 'Spent') || '',
 
-    // Approval flow — enriched with thread truth
     approvalFlow: {
       workflowInstanceId: submission?.workflowInstanceID || '',
       currentStage:       finalPendingStage,
@@ -448,7 +420,6 @@ async function buildResponse(submission, apiKey) {
       terminalEvent,
     },
 
-    // Travel & stay details
     travelerDetails,
     bookingDetails,
     stayDetails,
@@ -457,12 +428,14 @@ async function buildResponse(submission, apiKey) {
     eventDetails,
     newEmployeeDetails,
     studentDetails,
-
-    raw: submission,
   };
 }
 
 // ── Main handler ──────────────────────────────────────────────────────────────
+const ADMIN_EMAILS = new Set(
+  (process.env.ADMIN_EMAILS || '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean)
+);
+
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
 
@@ -480,8 +453,11 @@ export default async function handler(req, res) {
     if (!JOTFORM_API_KEY || !JOTFORM_FORM_ID)
       return res.status(500).json({ error: 'Jotform is not configured on the server' });
 
+    const isAdmin = ADMIN_EMAILS.has(session.email.toLowerCase());
     const fieldName    = String(field   || '').trim() || null;
-    const allowPartial = String(partial || '').toLowerCase() === 'true';
+    const allowPartial = isAdmin && String(partial || '').toLowerCase() === 'true';
+    // Non-admins can only look up by exact request ID — no PII search, no ownership check.
+    const restrictToRequestId = !isAdmin;
     const cutoffDate   = new Date(Date.now() - LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
 
     let offset  = 0;
@@ -499,13 +475,16 @@ export default async function handler(req, res) {
       if (!submissions.length) break;
 
       const recent = submissions.filter(sub => new Date(sub?.created_at || 0) >= cutoffDate);
-      matched = recent.find(sub => matchSubmission(sub, queryId, fieldName, allowPartial));
+      matched = recent.find(sub => matchSubmission(sub, queryId, fieldName, allowPartial, restrictToRequestId));
       if (matched) break;
 
       const hitOldData = submissions.some(sub => new Date(sub?.created_at || 0) < cutoffDate);
       if (hitOldData || submissions.length < PAGE_LIMIT) break;
       offset += PAGE_LIMIT;
     }
+
+    console.log('[lookup] email=%s queried id=%s result=%s',
+      session.email, queryId, matched ? 'found' : 'not_found');
 
     if (!matched) {
       return res.status(404).json({
@@ -517,8 +496,15 @@ export default async function handler(req, res) {
       });
     }
 
-    return res.status(200).json(await buildResponse(matched, JOTFORM_API_KEY));
+    // Ownership check removed by design: any authenticated @pw.live user who
+    // supplies the correct request ID may view that request. Access is
+    // gated on knowledge of the request ID, not on being its owner.
+
+    const body = await buildResponse(matched, JOTFORM_API_KEY);
+    delete body.raw;
+    return res.status(200).json(body);
   } catch (err) {
-    return res.status(500).json({ error: err?.message || 'Internal server error' });
+    console.error('[lookup] error:', err?.message);
+    return res.status(500).json({ error: 'Internal server error' });
   }
 }

@@ -1,85 +1,68 @@
-import crypto from 'crypto';
+// api/debug.js
+import { verifySessionToken, COOKIE_NAME, parseCookies } from '../lib/session.js';
 
-const COOKIE_NAME = 'pw_session';
-const JOTFORM_BASE = 'https://pw.jotform.com/API';
+const DEBUG_ENABLED = process.env.DEBUG_ENABLED === 'true';
 
-function parseCookies(req) {
-  const cookieHeader = req.headers.cookie || '';
-  return Object.fromEntries(
-    cookieHeader.split(';').map(v => v.trim()).filter(Boolean).map(v => {
-      const i = v.indexOf('=');
-      return [decodeURIComponent(v.slice(0, i)), decodeURIComponent(v.slice(i + 1))];
-    })
-  );
-}
-
-function verifySessionToken(token) {
-  try {
-    if (!token) return null;
-    const secret = process.env.SESSION_SECRET;
-    if (!secret) throw new Error('SESSION_SECRET is not configured');
-    const [payloadB64, sig] = token.split('.');
-    if (!payloadB64 || !sig) return null;
-    const expectedSig = crypto.createHmac('sha256', secret).update(payloadB64).digest('base64url');
-    if (sig !== expectedSig) return null;
-    const json = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
-    if (!json?.email || !json?.exp) return null;
-    if (Date.now() > json.exp) return null;
-    if (!String(json.email).toLowerCase().endsWith('@pw.live')) return null;
-    return json;
-  } catch {
-    return null;
-  }
-}
+// Admin allowlist — populate via env var (comma-separated emails)
+const ADMIN_EMAILS = new Set(
+  (process.env.ADMIN_EMAILS || '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean)
+);
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  try {
-    const cookies = parseCookies(req);
-    const session = verifySessionToken(cookies[COOKIE_NAME]);
-    if (!session) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-
-    const apiKey = process.env.JOTFORM_API_KEY;
-    const formId = process.env.JOTFORM_FORM_ID;
-
-    const env = {
-      JOTFORM_API_KEY: Boolean(apiKey),
-      JOTFORM_FORM_ID: Boolean(formId),
-      GOOGLE_CLIENT_ID: Boolean(process.env.GOOGLE_CLIENT_ID),
-      GOOGLE_CLIENT_SECRET: Boolean(process.env.GOOGLE_CLIENT_SECRET),
-      SESSION_SECRET: Boolean(process.env.SESSION_SECRET),
-      NODE_ENV: process.env.NODE_ENV || null,
-      PORT: process.env.PORT || null,
-    };
-
-    let jotform = { configured: Boolean(apiKey && formId), reachable: null, formTitle: null };
-    if (apiKey && formId) {
-      try {
-        const url = `${JOTFORM_BASE}/form/${encodeURIComponent(formId)}?apiKey=${encodeURIComponent(apiKey)}`;
-        const response = await fetch(url);
-        jotform.reachable = response.ok;
-        if (response.ok) {
-          const data = await response.json();
-          jotform.formTitle = data?.content?.title || null;
-        }
-      } catch {
-        jotform.reachable = false;
-      }
-    }
-
-    return res.status(200).json({
-      ok: true,
-      user: session.email,
-      env,
-      jotform,
-      nodeVersion: process.version,
-    });
-  } catch (err) {
-    return res.status(500).json({ error: err?.message || 'Internal server error' });
+  // FIX M-04: disabled entirely in production unless DEBUG_ENABLED=true
+  if (!DEBUG_ENABLED) {
+    return res.status(404).json({ error: 'Not found' });
   }
+
+  const cookies = parseCookies(req);
+  const session = verifySessionToken(cookies[COOKIE_NAME]);
+  if (!session) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+
+  // FIX M-04: further gate to admin role — ordinary employees must not see this
+  if (!ADMIN_EMAILS.has(session.email.toLowerCase())) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+
+  const JOTFORM_API_KEY = process.env.JOTFORM_API_KEY;
+  const JOTFORM_FORM_ID = process.env.JOTFORM_FORM_ID;
+
+  // Check JotForm reachability without leaking the key value
+  let jotform = { configured: false, reachable: null };
+  if (JOTFORM_API_KEY && JOTFORM_FORM_ID) {
+    jotform.configured = true;
+    try {
+      const url = new URL(`https://pw.jotform.com/API/form/${JOTFORM_FORM_ID}`);
+      // FIX L-05: Send JotForm API key in headers instead of URL query parameter
+      const probe = await fetch(url.toString(), {
+        method: 'HEAD',
+        headers: { 'APIKEY': JOTFORM_API_KEY }
+      });
+      jotform.reachable = probe.ok;
+    } catch {
+      jotform.reachable = false;
+    }
+  }
+
+  const env = {
+    NODE_ENV:          process.env.NODE_ENV        || 'not set',
+    SESSION_SECRET:    process.env.SESSION_SECRET   ? 'set' : 'missing',
+    GOOGLE_CLIENT_ID:  process.env.GOOGLE_CLIENT_ID ? 'set' : 'missing',
+    APP_BASE_URL:      process.env.APP_BASE_URL     ? 'set' : 'missing',
+    JOTFORM_API_KEY:   JOTFORM_API_KEY              ? 'set' : 'missing',
+    JOTFORM_FORM_ID:   JOTFORM_FORM_ID              ? 'set' : 'missing',
+  };
+
+  return res.status(200).json({
+    ok:   true,
+    user: session.email,
+    env,
+    jotform,
+    // FIX M-04: do not expose process.version or other runtime fingerprinting data
+  });
 }
