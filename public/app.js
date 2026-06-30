@@ -387,8 +387,6 @@ function renderTimeline(approvers, sub, pendingStage, workflowSteps) {
         connectorClass = i === rejectedIdx ? 'tl-connector-rejected' : 'tl-connector-dead';
       } else if (sc === 'done') {
         connectorClass = 'tl-connector-done';
-      } else if (sc === 'active') {
-        connectorClass = 'tl-connector-active';
       } else {
         connectorClass = 'tl-connector-dead';
       }

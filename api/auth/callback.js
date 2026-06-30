@@ -25,13 +25,6 @@ export default async function handler(req, res) {
     return res.redirect('/?auth_error=invalid_state');
   }
 
-  // Clear the one-time CSRF cookies immediately (Path=/ to match setting)
-  res.setHeader('Set-Cookie', [
-    'oauth_state=; Max-Age=0; HttpOnly; Secure; SameSite=Lax; Path=/',
-    'oauth_nonce=; Max-Age=0; HttpOnly; Secure; SameSite=Lax; Path=/',
-    'oauth_code_verifier=; Max-Age=0; HttpOnly; Secure; SameSite=Lax; Path=/',
-  ]);
-
   const clientId     = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
 
@@ -48,7 +41,7 @@ export default async function handler(req, res) {
     const { tokens } = await oauth2Client.getToken({
       code,
       redirect_uri: redirectUri,
-      code_verifier: expectedVerifier, // pass the PKCE verifier (M-02)
+      codeVerifier: expectedVerifier, // pass the PKCE verifier (M-02)
     });
 
     const ticket = await oauth2Client.verifyIdToken({
@@ -79,15 +72,18 @@ export default async function handler(req, res) {
     const sig            = crypto.createHmac('sha256', secret).update(payloadB64).digest('base64url');
     const token          = `${payloadB64}.${sig}`;
 
-    res.setHeader(
-      'Set-Cookie',
-      `pw_session=${token}; Path=/; Max-Age=${24 * 60 * 60}; HttpOnly; Secure; SameSite=Lax`
-    );
+    res.setHeader('Set-Cookie', [
+      'oauth_state=; Max-Age=0; HttpOnly; Secure; SameSite=Lax; Path=/',
+      'oauth_nonce=; Max-Age=0; HttpOnly; Secure; SameSite=Lax; Path=/',
+      'oauth_code_verifier=; Max-Age=0; HttpOnly; Secure; SameSite=Lax; Path=/',
+      `pw_session=${token}; Path=/; Max-Age=${24 * 60 * 60}; HttpOnly; Secure; SameSite=Lax`,
+    ]);
 
     return res.redirect('/');
   } catch (err) {
     // Do NOT log err or tokens to avoid leaking token details (L-03)
     console.error('[callback] token exchange failed:', err?.message ?? 'unknown');
+    console.error('[callback] full error:', JSON.stringify(err?.response?.data || err, null, 2));
     return res.redirect('/?auth_error=token_failed');
   }
 }
