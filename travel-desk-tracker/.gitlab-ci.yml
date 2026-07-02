@@ -1,0 +1,27 @@
+# Vibecraft deploy trigger — shipped in each app repo from the template.
+# Canonical source: penpencil-services/vibecraft/platform/ci/trigger-jenkins.yml
+
+stages:
+  - test
+  - deploy
+
+workflow:
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+
+audit-dependencies:
+  stage: test
+  image: node:22-alpine
+  script:
+    - npm ci
+    - npm audit --audit-level=high
+
+trigger-jenkins-deploy:
+  stage: deploy
+  tags: [platform-runner-1]          # runner with a network route to private Jenkins
+  image: public.ecr.aws/itx-devops/curlimages_curl:latest
+  script:
+    - |
+      curl -fsS -X POST \
+        -H "token: ${JENKINS_TOKEN}" \
+        "https://jenkins.penpencil.co/generic-webhook-trigger/invoke?appSlug=${CI_PROJECT_NAME}&commitSha=${CI_COMMIT_SHA}&branch=${CI_COMMIT_BRANCH}&repoUrl=${CI_PROJECT_URL}.git"
