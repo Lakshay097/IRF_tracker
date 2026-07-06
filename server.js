@@ -2,9 +2,8 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
-
+import helmet from 'helmet';
 import lookupHandler from './api/lookup.js';
 import loginHandler from './api/auth/login.js';
 import callbackHandler from './api/auth/callback.js';
@@ -14,7 +13,14 @@ import debugHandler from './api/debug.js'; // FIX: was referenced but never impo
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
+
 const PORT = process.env.PORT || 3000;
+
+app.use((req, res, next) => {
+  res.setHeader('Permissions-Policy', 'geolocation=(), camera=(), microphone=()');
+  next();
+});
+
 
 app.use(express.json());
 app.set('trust proxy', 1); // required — ALB sits in front on Vibecraft
@@ -71,7 +77,11 @@ app.get('/api/auth/session',              (req, res) => sessionHandler(req, res)
 app.get('/api/lookup', lookupLimiter, (req, res) => lookupHandler(req, res));
 
 // FIX M-04: Debug endpoint — disabled in production; only available when DEBUG_ENABLED=true
-app.get('/api/debug', (req, res) => debugHandler(req, res));
+if (process.env.DEBUG_ENABLED === 'true') {
+  app.get('/api/debug', (req, res) => debugHandler(req, res));
+} else {
+  app.get('/api/debug', (_req, res) => res.status(404).end());
+}
 
 // Serve frontend
 app.use(express.static(path.join(__dirname, 'public'))); // FIX L-02: serve from /public, not repo root
