@@ -9,6 +9,7 @@ import loginHandler from './api/auth/login.js';
 import callbackHandler from './api/auth/callback.js';
 import logoutHandler from './api/auth/logout.js';
 import sessionHandler from './api/auth/session.js';
+import refreshHandler from './api/auth/refresh.js';
 import debugHandler from './api/debug.js'; // FIX: was referenced but never imported (M-04)
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -38,9 +39,16 @@ app.use(helmet({
       frameAncestors: ["'none'"],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
+      formAction: ["'self'"],
+      scriptSrcAttr: ["'none'"],
+      upgradeInsecureRequests: [],
     },
   },
-  hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
+  hsts: { 
+    maxAge: 31536000, 
+    includeSubDomains: true, 
+    preload: true 
+  },
   referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
 }));
 
@@ -72,6 +80,7 @@ app.get('/api/auth/login',    (req, res) => loginHandler(req, res));
 app.get('/api/auth/callback', (req, res) => callbackHandler(req, res));
 app.get('/api/auth/logout',               (req, res) => logoutHandler(req, res));
 app.get('/api/auth/session',              (req, res) => sessionHandler(req, res));
+app.post('/api/auth/refresh',             (req, res) => refreshHandler(req, res));
 
 // JotForm lookup (rate-limited)
 app.get('/api/lookup', lookupLimiter, (req, res) => lookupHandler(req, res));

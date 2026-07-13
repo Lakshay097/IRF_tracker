@@ -1,5 +1,5 @@
 // api/auth/session.js
-import { parseCookies, verifySessionToken, COOKIE_NAME } from '../../lib/session.js';
+import { parseCookies, verifySessionToken, COOKIE_NAME, extractDeviceFingerprint } from '../../lib/session.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') {
@@ -8,7 +8,8 @@ export default async function handler(req, res) {
 
   try {
     const cookies = parseCookies(req);
-    const session = verifySessionToken(cookies[COOKIE_NAME]);
+    const deviceFingerprint = extractDeviceFingerprint(req);
+    const session = verifySessionToken(cookies[COOKIE_NAME], deviceFingerprint, req);
     if (session) {
       return res.status(200).json({
         authenticated: true,
