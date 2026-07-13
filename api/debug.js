@@ -1,5 +1,5 @@
 // api/debug.js
-import { verifySessionToken, COOKIE_NAME, parseCookies } from '../lib/session.js';
+import { verifySessionToken, COOKIE_NAME, parseCookies, extractDeviceFingerprint } from '../lib/session.js';
 
 const DEBUG_ENABLED = process.env.DEBUG_ENABLED === 'true';
 
@@ -19,7 +19,8 @@ export default async function handler(req, res) {
   }
 
   const cookies = parseCookies(req);
-  const session = verifySessionToken(cookies[COOKIE_NAME]);
+  const deviceFingerprint = extractDeviceFingerprint(req);
+  const session = verifySessionToken(cookies[COOKIE_NAME], deviceFingerprint, req);
   if (!session) {
     return res.status(401).json({ error: 'Unauthorized' });
   }

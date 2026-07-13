@@ -1,4 +1,6 @@
-import { verifySessionToken, COOKIE_NAME, parseCookies } from '../lib/session.js';
+import { verifySessionToken, COOKIE_NAME, parseCookies, extractDeviceFingerprint } from '../lib/session.js';
+import { validateQuery, isSafeString } from '../lib/validation.js';
+import { logValidationFailure } from '../lib/security-logger.js';
 
 const JOTFORM_BASE   = 'https://pw.jotform.com/API';
 const PAGE_LIMIT     = 100;
@@ -441,12 +443,24 @@ export default async function handler(req, res) {
 
   try {
     const cookies = parseCookies(req);
-    const session = verifySessionToken(cookies[COOKIE_NAME]);
+    const deviceFingerprint = extractDeviceFingerprint(req);
+    const session = verifySessionToken(cookies[COOKIE_NAME], deviceFingerprint, req);
     if (!session) return res.status(401).json({ error: 'Unauthorized' });
 
-    const { id, field, partial } = req.query;
-    const queryId = String(id || '').trim();
-    if (!queryId) return res.status(400).json({ error: 'Missing required query parameter: id' });
+    // Validate query parameters with strict allowlist
+    const validation = validateQuery(req.query, {
+      id: { type: 'requestId', required: true, maxLength: 50 },
+      field: { type: 'safeText', required: false, maxLength: 100 },
+      partial: { type: 'safeText', required: false, maxLength: 5 }
+    });
+
+    if (!validation.valid) {
+      console.warn('[lookup] validation failed:', validation.errors);
+      logValidationFailure(validation.errors, req);
+      return res.status(400).json({ error: 'Invalid query parameters', details: validation.errors });
+    }
+
+    const { id: queryId, field, partial } = validation.data;
 
     const JOTFORM_API_KEY = process.env.JOTFORM_API_KEY;
     const JOTFORM_FORM_ID = process.env.JOTFORM_FORM_ID;
@@ -454,8 +468,8 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: 'Jotform is not configured on the server' });
 
     const isAdmin = ADMIN_EMAILS.has(session.email.toLowerCase());
-    const fieldName    = String(field   || '').trim() || null;
-    const allowPartial = isAdmin && String(partial || '').toLowerCase() === 'true';
+    const fieldName    = field || null;
+    const allowPartial = isAdmin && partial?.toLowerCase() === 'true';
     // Non-admins can only look up by exact request ID — no PII search, no ownership check.
     const restrictToRequestId = !isAdmin;
     const cutoffDate   = new Date(Date.now() - LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
