@@ -4,7 +4,7 @@ import { logValidationFailure } from '../lib/security-logger.js';
 
 const JOTFORM_BASE   = 'https://pw.jotform.com/API';
 const PAGE_LIMIT     = 100;
-const LOOKBACK_DAYS  = 25;
+const LOOKBACK_DAYS  = 40;
 
 function normalize(value) {
   return String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
