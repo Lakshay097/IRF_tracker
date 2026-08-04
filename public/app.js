@@ -808,6 +808,7 @@ function statusDisplay(displayStatus) {
     'On Hold': { cls: 'status-pending', dot: '⏸', label: 'On Hold' },
     'Rejected': { cls: 'status-rejected', dot: '✕', label: 'Rejected' },
     'Cancelled': { cls: 'status-rejected', dot: '✕', label: 'Cancelled' },
+    'Expired': { cls: 'status-rejected', dot: '⏰', label: 'Expired' },
   };
   return map[displayStatus] || { cls: 'status-pending', dot: '◐', label: displayStatus || 'Pending' };
 }

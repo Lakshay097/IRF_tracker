@@ -47,10 +47,11 @@ function getAnswer(answers, fieldId) {
 /**
  * Maps the raw "overallStatus" radio field + workflowStatus into the
  * canonical displayStatus strings app.js's statusDisplay() understands:
- * 'Completed' | 'Approved' | 'Waiting for Approval' | 'Pending' | 'On Hold' | 'Rejected' | 'Cancelled'
+ * 'Completed' | 'Approved' | 'Waiting for Approval' | 'Pending' | 'On Hold' | 'Rejected' | 'Cancelled' | 'Expired'
  */
-function deriveDisplayStatus(workflowStatus, workflowStatusDetails, overallStatusAnswer) {
+function deriveDisplayStatus(workflowStatus, workflowStatusDetails, overallStatusAnswer, workflowInstance = null) {
   const ws = (workflowStatus || "").toLowerCase();
+  const wsDetailsText = (workflowStatusDetails?.text || "").toLowerCase();
   const overallLabel = overallStatusAnswer
     ? String(overallStatusAnswer).replace(/[{}]/g, "").toLowerCase()
     : "";
@@ -59,8 +60,45 @@ function deriveDisplayStatus(workflowStatus, workflowStatusDetails, overallStatu
   // it means the request was fulfilled even if the approval chain timed out.
   if (overallLabel.includes("done")) return "Completed";
 
+  // Check for expired status in workflowStatus or workflowStatusDetails
+  if (ws.includes("expired") || wsDetailsText.includes("expired")) return "Expired";
+
+  // Check workflow instance task statuses for accurate approval state
+  if (workflowInstance && workflowInstance.taskList && Array.isArray(workflowInstance.taskList)) {
+    const hasActiveTask = workflowInstance.taskList.some(task => task.status === "ACTIVE");
+    const hasCompletedTask = workflowInstance.taskList.some(task => task.status === "COMPLETED");
+    
+    // Check for expired/declined outcomes in completed tasks
+    const hasExpiredOutcome = workflowInstance.taskList.some(task => 
+      task.status === "COMPLETED" && 
+      task.properties?.outcomeInfo?.text?.toLowerCase().includes("expired")
+    );
+    const hasDeclinedOutcome = workflowInstance.taskList.some(task => 
+      task.status === "COMPLETED" && 
+      task.properties?.outcomeInfo?.text?.toLowerCase().includes("declined") ||
+      task.properties?.outcomeInfo?.text?.toLowerCase().includes("deny") ||
+      task.properties?.outcomeInfo?.text?.toLowerCase().includes("reject")
+    );
+    
+    // If any task has an expired outcome, return Expired
+    if (hasExpiredOutcome) return "Expired";
+    
+    // If any task has a declined outcome, return Rejected
+    if (hasDeclinedOutcome) return "Rejected";
+    
+    // If there's an active task, the workflow is still pending approval
+    if (hasActiveTask) return "Waiting for Approval";
+    
+    // If all tasks are completed without negative outcomes, check the final workflow status
+    if (hasCompletedTask && !hasActiveTask) {
+      if (ws.includes("approve") && !ws.includes("expired")) return "Approved";
+      if (ws.includes("expired")) return "Expired";
+    }
+  }
+
+  // Fallback to workflowStatus string analysis
   if (ws.includes("approve") && !ws.includes("expired")) return "Approved";
-  if (ws.includes("expired")) return "Cancelled";
+  if (ws.includes("expired")) return "Expired";
   if (ws.includes("deny") || ws.includes("denied") || ws.includes("reject")) return "Rejected";
   if (ws.includes("cancel")) return "Cancelled";
 
@@ -127,7 +165,22 @@ function derivePendingStage(displayStatus, approvers, workflowStatusDetails, aut
       }
     }
 
-    // All tasks completed but status still pending - fallback
+    // All tasks completed - check if all approvers have approved
+    let allApproved = true;
+    for (const approver of approvalChain) {
+      if (!approver.email) continue;
+      const taskStatus = emailToTaskStatus[approver.email];
+      if (taskStatus !== "COMPLETED") {
+        allApproved = false;
+        break;
+      }
+    }
+    
+    if (allApproved) {
+      return "Done - All approvals completed";
+    }
+    
+    // Some tasks missing - fallback to first approver
     const first = approvers.l1 || approvers.l2 || approvers.hod;
     if (first?.email) {
       const label = approvers.l1 ? "L1" : approvers.l2 ? "L2" : "HOD";
@@ -243,7 +296,8 @@ function mapSubmissionForFrontend(raw, statusBlock, workflowInstance = null) {
   const displayStatus = deriveDisplayStatus(
     statusBlock.workflowStatus,
     statusBlock.workflowStatusDetails,
-    overallStatusAnswer
+    overallStatusAnswer,
+    workflowInstance
   );
   const pendingStage = derivePendingStage(
     displayStatus,
@@ -284,4 +338,4 @@ function mapSubmissionForFrontend(raw, statusBlock, workflowInstance = null) {
   };
 }
 
-export { mapSubmissionForFrontend };
+export { mapSubmissionForFrontend, deriveDisplayStatus };
