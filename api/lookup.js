@@ -99,8 +99,29 @@ async function fetchRowById(rowId) {
 }
 
 /**
+ * Fetch workflow instance details to get actual approval task status
+ */
+async function fetchWorkflowInstance(workflowInstanceID) {
+  if (!workflowInstanceID) return null;
+  
+  try {
+    const url = new URL(`https://pw.jotform.com/API/workflow/instance/${workflowInstanceID}`);
+    const res = await fetch(url.toString(), { headers: { APIKEY: API_KEY } });
+    if (!res.ok) {
+      console.error(`Workflow instance fetch failed: ${res.status}`);
+      return null;
+    }
+    const data = await res.json();
+    return data.content || null;
+  } catch (err) {
+    console.error(`Workflow instance fetch error: ${err.message}`);
+    return null;
+  }
+}
+
+/**
  * Full lookup: UniqueID -> verified exact-match id (via fullText search) ->
- * full submission details (via direct id refetch).
+ * full submission details (via direct id refetch) -> workflow instance details.
  */
 async function lookup(uniqueId) {
   const candidates = await searchByFullText(uniqueId);
@@ -125,10 +146,15 @@ async function lookup(uniqueId) {
     );
   }
 
+  // Extract workflow instance ID from the workflow status field
+  const workflowInstanceID = submission.answers?.['wfs_232322647930959']?.answer?.workflowInstanceID;
+  const workflowInstance = await fetchWorkflowInstance(workflowInstanceID);
+
   return {
     submissionId: submission.id,
     status: extractStatus(submission),
     submission,
+    workflowInstance,
   };
 }
 
@@ -162,7 +188,7 @@ async function lookupHandler(req, res) {
 
   try {
     const result = await lookup(uniqueId);
-    const shaped = mapSubmissionForFrontend(result.submission, result.status);
+    const shaped = mapSubmissionForFrontend(result.submission, result.status, result.workflowInstance);
     res.json(shaped);
   } catch (err) {
     if (err.message.startsWith("No submission found")) {

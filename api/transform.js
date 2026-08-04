@@ -17,17 +17,18 @@
  *   28  stay reservation details (Stay-type requests — table of traveler+stay info)
  *   31  uniqueId (the TDR-XXXXX request id)
  *   180-183 spend fields (flight/stay/train/other)
- *
+ */
+/**
  * NOTE ON ASSUMPTIONS: the approval "steps" timeline (per-approver
- * approve/deny actions with timestamps) isn't confirmed against a real
- * `actionsRunHistory` payload yet — I don't have a verified schema for that
- * array's contents. This mapper currently leaves `approvalFlow.steps` empty
- * and instead builds a `pendingStage` string, which is what app.js's
- * fallback logic (Source 3 in resolveStepClass/buildPendingBanner) uses when
- * no thread/step data is present. If you want the fuller step-by-step
- * timeline (colored dots per approver with real timestamps), share one
- * sanitized `actionsRunHistory` array (field names/structure only, not real
- * emails/names) and I'll wire up proper step extraction.
+ * approve/deny actions with timestamps) is now parsed from `automationRunHistory`.
+ * The schema for this array may vary - the current implementation looks for
+ * common field patterns (action/status/type, approverEmail). If the pending
+ * stage is still incorrect, the actual schema may differ. This mapper currently
+ * leaves `approvalFlow.steps` empty and instead builds a `pendingStage` string,
+ * which is what app.js's fallback logic uses when no per-step thread data is present.
+ * If you want the fuller step-by-step timeline (colored dots per approver with real
+ * timestamps), share one sanitized `automationRunHistory` array (field names/structure
+ * only, not real emails/names) and I'll wire up proper step extraction.
  */
 
 function safeJsonParse(str, fallback) {
@@ -76,7 +77,7 @@ function deriveDisplayStatus(workflowStatus, workflowStatusDetails, overallStatu
  * or "Declined by L1: email" — this is the fallback source app.js's
  * banner/step logic uses when no per-step thread data is available.
  */
-function derivePendingStage(displayStatus, approvers, workflowStatusDetails) {
+function derivePendingStage(displayStatus, approvers, workflowStatusDetails, automationRunHistory = [], workflowInstance = null) {
   const ds = displayStatus.toLowerCase();
 
   if (ds === "rejected") {
@@ -90,7 +91,99 @@ function derivePendingStage(displayStatus, approvers, workflowStatusDetails) {
   if (ds === "cancelled") return "Cancelled";
   if (ds === "completed" || ds === "approved") return "Done";
 
-  // Default: assume it's pending with the first approver in the chain.
+  // Use workflow instance task data to determine actual approval status
+  if (workflowInstance && workflowInstance.taskList && Array.isArray(workflowInstance.taskList)) {
+    // Build a map of email -> task status
+    const emailToTaskStatus = {};
+    for (const task of workflowInstance.taskList) {
+      if (task.properties?.assigneeEmail) {
+        emailToTaskStatus[task.properties.assigneeEmail.toLowerCase()] = task.status;
+      }
+    }
+
+    // Determine next pending approver based on approval chain order (L1 -> L2 -> HOD)
+    const approvalChain = [
+      { role: "L1", email: approvers.l1?.email?.toLowerCase() },
+      { role: "L2", email: approvers.l2?.email?.toLowerCase() },
+      { role: "HOD", email: approvers.hod?.email?.toLowerCase() }
+    ];
+
+    for (const approver of approvalChain) {
+      if (!approver.email) continue;
+      
+      const taskStatus = emailToTaskStatus[approver.email];
+      
+      // If task is ACTIVE, this approver is currently pending
+      if (taskStatus === "ACTIVE") {
+        return `Pending with ${approver.role}: ${approver.email}`;
+      }
+      // If task is COMPLETED, this approver has approved, move to next
+      if (taskStatus === "COMPLETED") {
+        continue;
+      }
+      // If no task status found, this might be the pending one
+      if (!taskStatus) {
+        return `Pending with ${approver.role}: ${approver.email}`;
+      }
+    }
+
+    // All tasks completed but status still pending - fallback
+    const first = approvers.l1 || approvers.l2 || approvers.hod;
+    if (first?.email) {
+      const label = approvers.l1 ? "L1" : approvers.l2 ? "L2" : "HOD";
+      return `Pending with ${label}: ${first.email}`;
+    }
+  }
+
+  // Fallback to automationRunHistory parsing if workflow instance is not available
+  const approvedApprovers = new Set();
+  if (Array.isArray(automationRunHistory)) {
+    for (const action of automationRunHistory) {
+      // Look for approval actions - check multiple possible field name patterns
+      const isApproval = 
+        action.action === "approve" || 
+        action.status === "approved" || 
+        action.type === "approval" ||
+        action.actionType === "approve" ||
+        action.workflowAction === "approve" ||
+        action.name?.toLowerCase().includes("approve") ||
+        String(action.action || "").toLowerCase().includes("approve") ||
+        String(action.status || "").toLowerCase().includes("approve");
+      
+      if (isApproval) {
+        // Check multiple possible email field names
+        const email = 
+          action.approverEmail || 
+          action.email || 
+          action.approver?.email || 
+          action.userEmail || 
+          action.actor?.email ||
+          action.performedBy?.email;
+        
+        if (email) {
+          approvedApprovers.add(email.toLowerCase());
+        }
+      }
+    }
+  }
+
+  // Determine next pending approver based on approval chain order (L1 -> L2 -> HOD)
+  const approvalChain = [
+    { role: "L1", email: approvers.l1?.email?.toLowerCase() },
+    { role: "L2", email: approvers.l2?.email?.toLowerCase() },
+    { role: "HOD", email: approvers.hod?.email?.toLowerCase() }
+  ];
+
+  for (const approver of approvalChain) {
+    if (!approver.email) continue;
+    
+    if (!approvedApprovers.has(approver.email)) {
+      // This approver hasn't approved yet - they're the pending one
+      return `Pending with ${approver.role}: ${approver.email}`;
+    }
+  }
+
+  // All approvers have approved but status is still pending - fallback
   const first = approvers.l1 || approvers.l2 || approvers.hod;
   if (first?.email) {
     const label = approvers.l1 ? "L1" : approvers.l2 ? "L2" : "HOD";
@@ -101,9 +194,9 @@ function derivePendingStage(displayStatus, approvers, workflowStatusDetails) {
 }
 
 /**
- * Main transform: raw JotForm submission + status block -> renderCard() shape.
+ * Main transform: raw JotForm submission + status block + workflow instance -> renderCard() shape.
  */
-function mapSubmissionForFrontend(raw, statusBlock) {
+function mapSubmissionForFrontend(raw, statusBlock, workflowInstance = null) {
   const answers = raw.answers || {};
 
   const fullName = getAnswer(answers, "9");
@@ -155,7 +248,9 @@ function mapSubmissionForFrontend(raw, statusBlock) {
   const pendingStage = derivePendingStage(
     displayStatus,
     approvalFlowApprovers,
-    statusBlock.workflowStatusDetails
+    statusBlock.workflowStatusDetails,
+    statusBlock.automationRunHistory,
+    workflowInstance
   );
 
   return {

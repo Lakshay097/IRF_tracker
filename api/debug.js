@@ -1,5 +1,6 @@
 // api/debug.js
 import { verifySessionToken, COOKIE_NAME, parseCookies, extractDeviceFingerprint } from '../lib/session.js';
+import { searchByFullText, exactMatchByUniqueId, fetchRowById } from './lookup.js';
 
 const DEBUG_ENABLED = process.env.DEBUG_ENABLED === 'true';
 
@@ -28,6 +29,44 @@ export default async function handler(req, res) {
   // FIX M-04: further gate to admin role — ordinary employees must not see this
   if (!ADMIN_EMAILS.has(session.email.toLowerCase())) {
     return res.status(403).json({ error: 'Forbidden' });
+  }
+
+  // Support ?id=TDR-XXXXX to fetch raw submission data including automationRunHistory
+  const requestId = req.query.id;
+  if (requestId) {
+    try {
+      const candidates = await searchByFullText(requestId);
+      const exactMatches = exactMatchByUniqueId(candidates, requestId);
+      
+      if (exactMatches.length === 0) {
+        return res.status(404).json({ error: `No submission found for UniqueID: ${requestId}` });
+      }
+      
+      const matchedId = exactMatches[0].id;
+      const submission = await fetchRowById(matchedId);
+      
+      if (!submission) {
+        return res.status(404).json({ error: `Matched id ${matchedId} but direct fetch returned nothing.` });
+      }
+
+      // Return full submission data for debugging
+      return res.status(200).json({
+        ok: true,
+        requestId,
+        submissionId: submission.id,
+        workflowStatus: submission.workflowStatus,
+        workflowStatusDetails: submission.workflowStatusDetails,
+        automationRunHistory: submission.actionsRunHistory || [],
+        // Also include approver emails for reference
+        l1Email: submission.answers?.['11']?.answer || submission.answers?.['166']?.answer,
+        l2Email: submission.answers?.['12']?.answer || submission.answers?.['167']?.answer,
+        hodEmail: submission.answers?.['174']?.answer || submission.answers?.['165']?.answer,
+        // Include all answers for debugging
+        allAnswers: submission.answers,
+      });
+    } catch (err) {
+      return res.status(500).json({ error: err.message });
+    }
   }
 
   const JOTFORM_API_KEY = process.env.JOTFORM_API_KEY;
