@@ -119,8 +119,32 @@ function derivePendingStage(displayStatus, approvers, workflowStatusDetails, aut
   const ds = displayStatus.toLowerCase();
 
   if (ds === "rejected") {
-    // We don't have a confirmed way to know WHICH approver rejected without
-    // real thread/step data — errorReason sometimes hints at it.
+    // Check workflow instance task data to identify which approver declined
+    if (workflowInstance && workflowInstance.taskList && Array.isArray(workflowInstance.taskList)) {
+      const approvalChain = [
+        { role: "L1", email: approvers.l1?.email?.toLowerCase() },
+        { role: "L2", email: approvers.l2?.email?.toLowerCase() },
+        { role: "HOD", email: approvers.hod?.email?.toLowerCase() }
+      ];
+
+      for (const task of workflowInstance.taskList) {
+        if (task.status === "COMPLETED" && task.properties?.outcomeInfo?.text) {
+          const outcomeText = task.properties.outcomeInfo.text.toLowerCase();
+          if (outcomeText.includes("declined") || outcomeText.includes("deny") || outcomeText.includes("reject")) {
+            // Find which approver this task belongs to
+            const taskEmail = task.properties?.assigneeEmail?.toLowerCase();
+            if (taskEmail) {
+              const approver = approvalChain.find(a => a.email === taskEmail);
+              if (approver) {
+                return `Declined by ${approver.role}: ${taskEmail}`;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Fallback to errorReason if available
     if (workflowStatusDetails?.errorReason) {
       return `Declined: ${workflowStatusDetails.errorReason}`;
     }
