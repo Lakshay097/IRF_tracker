@@ -22,3 +22,8 @@ bin/
 .DS_Store
 .idea/
 .vscode/
+
+# Documentation and config
+*.md
+.deploy.yml
+.agents/
