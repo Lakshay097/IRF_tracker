@@ -238,6 +238,28 @@
       (range ? ' raised ' + range : '') + '.' + note);
   }
 
+  /* ---------- shareable state (#hash) ---------- */
+
+  function readHashState() {
+    var hash = String(location.hash || '').replace(/^#/, '');
+    var out = {};
+    if (!hash) return out;
+    hash.split('&').forEach(function (pair) {
+      var kv = pair.split('=');
+      if (kv[0]) out[decodeURIComponent(kv[0])] = decodeURIComponent(kv[1] || '');
+    });
+    return out;
+  }
+
+  function writeHashState(patch) {
+    var state = readHashState();
+    Object.keys(patch).forEach(function (k) { state[k] = patch[k]; });
+    var parts = Object.keys(state)
+      .filter(function (k) { return state[k]; })
+      .map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(state[k]); });
+    try { history.replaceState(null, '', parts.length ? '#' + parts.join('&') : location.pathname); } catch (err) { /* ignore */ }
+  }
+
   function buildQuery(email) {
     var parts = ['email=' + encodeURIComponent(email)];
     if (sinceEl && sinceEl.value) parts.push('since=' + encodeURIComponent(sinceEl.value));
@@ -433,6 +455,22 @@
     renderRecents();
   })();
 
+  // A link like /#pending=name%40pw.live&since=…&until=… runs that search on
+  // open — that is the point of a shared link. Hash wins over localStorage.
+  (function runFromHash() {
+    var hashState = readHashState();
+    var HASH_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+    var hashEmail = String(hashState.pending || '');
+    if (!EMAIL_RE.test(hashEmail)) return;
+    input.value = hashEmail;
+    if (HASH_DATE_RE.test(String(hashState.since || '')) && HASH_DATE_RE.test(String(hashState.until || ''))) {
+      sinceEl.value = hashState.since;
+      untilEl.value = hashState.until;
+    }
+    updateRangeHint();
+    load(hashEmail);
+  })();
+
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     var email = String(input.value || '').trim().toLowerCase();
@@ -451,6 +489,7 @@
 
     input.value = email;
     rememberSearch(email);
+    writeHashState({ pending: email, since: sinceEl.value, until: untilEl.value });
     load(email);
   });
 

@@ -240,6 +240,28 @@
       ' <span class="bd-dot">&middot;</span> updated ' + esc(fmtTime(now));
   }
 
+  /* ---------- shareable state (#hash) ---------- */
+
+  function readHashState() {
+    var hash = String(location.hash || '').replace(/^#/, '');
+    var out = {};
+    if (!hash) return out;
+    hash.split('&').forEach(function (pair) {
+      var kv = pair.split('=');
+      if (kv[0]) out[decodeURIComponent(kv[0])] = decodeURIComponent(kv[1] || '');
+    });
+    return out;
+  }
+
+  function writeHashState(patch) {
+    var state = readHashState();
+    Object.keys(patch).forEach(function (k) { state[k] = patch[k]; });
+    var parts = Object.keys(state)
+      .filter(function (k) { return state[k]; })
+      .map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(state[k]); });
+    try { history.replaceState(null, '', parts.length ? '#' + parts.join('&') : location.pathname); } catch (err) { /* ignore */ }
+  }
+
   /* ---------- data ---------- */
 
   var progressEl = document.getElementById('boardProgress');
@@ -362,6 +384,7 @@
   function load(options) {
     options = options || {};
     var myToken = ++token;
+    writeHashState({ board: rangeEl.value });
     scanId = (typeof crypto !== 'undefined' && crypto.randomUUID)
       ? crypto.randomUUID()
       : 'scan' + Date.now() + Math.floor(Math.random() * 1e9);
@@ -488,13 +511,16 @@
 
   showOptIn(); // never fetch on open — only Load board / Refresh will
 
-  // Restore the last range the visitor used, if it is one we offer.
+  // Restore the last range the visitor used; a shared #board=… link wins.
   (function restoreRange() {
     try {
       var saved = localStorage.getItem('irf.board.range');
       var offered = Array.prototype.some.call(rangeEl.options, function (o) { return o.value === saved; });
       if (offered) rangeEl.value = saved;
     } catch (err) { /* private mode */ }
+    var hashBoard = readHashState().board;
+    var hashOffered = Array.prototype.some.call(rangeEl.options, function (o) { return o.value === hashBoard; });
+    if (hashOffered) rangeEl.value = hashBoard;
   })();
   updateRangeHint();
 })();

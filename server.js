@@ -6,7 +6,7 @@ import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import lookupHandler from './api/lookup.js';
 import pendingHandler, { pendingStreamHandler } from './api/pending.js';
-import requestsHandler, { requestsStreamHandler } from './api/requests.js';
+import requestsHandler, { requestsStreamHandler, startBoardWarmer } from './api/requests.js';
 import debugHandler from './api/debug.js'; // FIX: was referenced but never imported (M-04)
 import { cancelScan } from './lib/scans.js';
 
@@ -109,4 +109,5 @@ app.get('*', (_req, res) => {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on 0.0.0.0:${PORT}`);
+  startBoardWarmer();
 });

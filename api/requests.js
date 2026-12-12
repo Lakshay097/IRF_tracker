@@ -55,6 +55,34 @@ const CLOSED_STATUSES = new Set([
 
 const payloadCache = new Map();
 const inFlight = new Map();
+
+// Cache warmer: keep the default board hot while the app is actually used.
+// A 4-minute beat re-scans "This month" only when somebody loaded a board in
+// the last 30 minutes — an idle deployment never talks to JotForm.
+const WARM_INTERVAL_MS = 4 * 60 * 1000;
+const WARM_IDLE_MS = 30 * 60 * 1000;
+let lastBoardRequestAt = 0;
+
+function startBoardWarmer() {
+  setInterval(() => {
+    if (!lastBoardRequestAt || Date.now() - lastBoardRequestAt > WARM_IDLE_MS) return;
+    const parsed = readRequest({ range: DEFAULT_RANGE });
+    if (parsed.error) return;
+    const key = cacheKey(parsed.since, parsed.until);
+    if (cachedPayload(key) || inFlight.has(key)) return;
+    console.log("[requests] warming board cache %s..%s", parsed.since, parsed.until);
+    const job = buildBoard({ since: parsed.since, until: parsed.until })
+      .then((payload) => {
+        storePayload(key, payload);
+        inFlight.delete(key);
+      })
+      .catch((err) => {
+        console.error("[requests] warm failed: %s", err.message);
+        inFlight.delete(key);
+      });
+    inFlight.set(key, job);
+  }, WARM_INTERVAL_MS).unref();
+}
 const mappedCache = new Map();
 
 function sleep(ms) {
@@ -481,6 +509,7 @@ async function requestsHandler(req, res) {
 
   const { since, until } = parsed;
   res.setHeader("Cache-Control", "no-store");
+  lastBoardRequestAt = Date.now();
 
   const key = cacheKey(since, until);
   const cached = cachedPayload(key);
@@ -529,6 +558,7 @@ async function requestsStreamHandler(req, res) {
   if (parsed.error) return res.status(400).json(parsed.error);
 
   const { since, until } = parsed;
+  lastBoardRequestAt = Date.now();
 
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache, no-transform");
@@ -596,4 +626,4 @@ async function requestsStreamHandler(req, res) {
 }
 
 export default requestsHandler;
-export { requestsStreamHandler };
+export { requestsStreamHandler, startBoardWarmer };
