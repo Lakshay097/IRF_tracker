@@ -5,6 +5,7 @@ import {
   fetchWorkflowInstance,
 } from "./lookup.js";
 import { needsWorkflowDetails } from "./pending.js";
+import { createScan, endScan } from "../lib/scans.js";
 
 const API_KEY = process.env.JOTFORM_API_KEY;
 const FORM_ID = process.env.JOTFORM_FORM_ID;
@@ -163,11 +164,11 @@ async function requestPage(filter, offset) {
 }
 
 /** One 7-day window, paged from offset 0 so offsets never get deep. */
-async function fetchWindow(win, since, until, state) {
+async function fetchWindow(win, since, until, state, signal) {
   const collected = [];
   let offset = 0;
   for (;;) {
-    if (state.limitHit) break;
+    if (state.limitHit || signal?.aborted) break;
     const filter = { "status:ne": ["ARCHIVED", "DELETED"], "created_at:gt": win.gt };
     if (win.lt) filter["created_at:lt"] = win.lt;
     const page = await requestPage(filter, offset);
@@ -195,7 +196,7 @@ async function fetchWindow(win, since, until, state) {
 /** Windowed fetch — offsets restart at 0 inside each 7-day window; a few
  *  windows run in parallel so wide ranges stay reasonably quick, while pages
  *  inside a window stay sequential to respect the ceiling. */
-async function fetchSubmissions(since, until) {
+async function fetchSubmissions(since, until, signal) {
   const windows = [];
   for (let gt = since; gt < until; ) {
     const ltCandidate = new Date(new Date(`${gt}Z`).getTime() + WINDOW_DAYS * 86400000)
@@ -209,7 +210,7 @@ async function fetchSubmissions(since, until) {
   const state = { count: 0, limitHit: false };
   const windowLimiter = createLimiter(3);
   const batches = await Promise.all(
-    windows.map((win) => windowLimiter(() => fetchWindow(win, since, until, state)))
+    windows.map((win) => windowLimiter(() => fetchWindow(win, since, until, state, signal)))
   );
 
   const all = batches.flat();
@@ -375,9 +376,9 @@ function storePayload(key, payload) {
   }
 }
 
-async function buildBoard({ since, until }) {
+async function buildBoard({ since, until, signal = null }) {
   const startedAt = Date.now();
-  const { submissions, truncated } = await fetchSubmissions(since, until);
+  const { submissions, truncated } = await fetchSubmissions(since, until, signal);
 
   const live = submissions.filter(needsWorkflowDetails);
   const limit = createLimiter(WF_CONCURRENCY);
@@ -385,6 +386,8 @@ async function buildBoard({ since, until }) {
   const liveRows = await Promise.all(
     live.map((sub) =>
       limit(async () => {
+        // Queued behind other lookups: skip work for a stopped scan.
+        if (signal?.aborted) return null;
         try {
           const mapped = await mapSubmission(sub);
           const lane = laneFor(mapped.displayStatus);
@@ -437,6 +440,7 @@ async function buildBoard({ since, until }) {
     until,
     scanned: submissions.length,
     truncated,
+    stopped: signal?.aborted === true,
     counts: { ...counts, statuses: byStatus },
     rows: grouped,
   };
@@ -457,13 +461,19 @@ async function requestsHandler(req, res) {
   const cached = cachedPayload(key);
   if (cached) return res.json(cached);
 
-  // Collapse identical concurrent scans into one JotForm walk.
+  const scanId = String(req.query.scanId || '');
+  const signal = createScan(scanId);
+
+  // Collapse identical concurrent scans into one JotForm walk. The shared
+  // job runs with the creating request's signal — a cancel from a client
+  // that only joined the shared job has nothing to stop.
   const running = inFlight.get(key);
   if (running) return res.json(await running);
 
-  const job = buildBoard({ since, until })
+  const job = buildBoard({ since, until, signal })
     .then((payload) => {
-      storePayload(key, payload);
+      // A stopped scan returned partial rows — do not serve them from cache.
+      if (!payload.stopped) storePayload(key, payload);
       inFlight.delete(key);
       return payload;
     })
@@ -479,6 +489,8 @@ async function requestsHandler(req, res) {
     res.json(payload);
   } catch {
     res.status(502).json({ error: "Lookup failed" });
+  } finally {
+    endScan(scanId);
   }
 }
 

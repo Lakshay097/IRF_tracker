@@ -10,6 +10,7 @@
 
   var rangeEl = document.getElementById('boardRange');
   var refreshBtn = document.getElementById('boardRefresh');
+  var stopBtn = document.getElementById('boardStop');
   var autoEl = document.getElementById('boardAuto');
   var metaEl = document.getElementById('boardMeta');
   var searchEl = document.getElementById('boardSearch');
@@ -27,6 +28,8 @@
   var token = 0;        // races: only the newest fetch may render
   var autoTimer = null;
   var loaded = false;   // the board never fetches on page open — only on request
+  var scanId = '';      // server-side handle for the Stop button
+  var controller = null; // aborts the in-flight /api/requests fetch
 
   var LOAD_FACTS = 'Opening the tracker fetches nothing from JotForm. Loading the board runs a full scan ' +
     'of the chosen range (~20–45s for a month, ~45s for 90 days, cached 4 minutes on the server).';
@@ -223,12 +226,35 @@
 
   function setBusy(busy) {
     refreshBtn.disabled = busy;
+    if (stopBtn) stopBtn.hidden = !busy;
     contentEl.setAttribute('aria-busy', String(busy));
+  }
+
+  function stopScan() {
+    if (!refreshBtn.disabled) return; // nothing running
+    if (controller) {
+      try { controller.abort(); } catch (err) { /* already aborted */ }
+    }
+    if (scanId) {
+      try {
+        fetch('/api/scans/' + encodeURIComponent(scanId) + '/cancel', { method: 'POST' })
+          .catch(function () { /* best effort */ });
+      } catch (err) { /* best effort */ }
+    }
+    contentEl.classList.remove('bd-skeleton');
+    if (!payload) showOptIn();
+    metaEl.innerHTML = payload
+      ? 'Scan stopped — the board still shows the previous result.'
+      : 'Scan stopped — nothing was loaded. Narrow the range and try again.';
   }
 
   function load(options) {
     options = options || {};
     var myToken = ++token;
+    scanId = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : 'scan' + Date.now() + Math.floor(Math.random() * 1e9);
+    controller = (typeof AbortController === 'function') ? new AbortController() : null;
     if (!options.keepList) {
       contentEl.classList.add('bd-skeleton');
       contentEl.innerHTML = '<div class="bd-list">' +
@@ -238,7 +264,9 @@
     setBusy(true);
     metaEl.textContent = 'Loading requests from JotForm…';
 
-    fetch('/api/requests?range=' + encodeURIComponent(rangeEl.value))
+    fetch('/api/requests?range=' + encodeURIComponent(rangeEl.value) +
+        '&scanId=' + encodeURIComponent(scanId),
+        controller ? { signal: controller.signal } : undefined)
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (body) {
           if (!res.ok) {
@@ -257,6 +285,7 @@
         render();
       })
       .catch(function (err) {
+        if (err && err.name === 'AbortError') return; // stopped by the user
         if (myToken !== token) return;
         contentEl.classList.remove('bd-skeleton');
         if (!payload) contentEl.innerHTML = '';
@@ -274,6 +303,11 @@
   /* ---------- events ---------- */
 
   refreshBtn.addEventListener('click', function () { load(); });
+
+  if (stopBtn) stopBtn.addEventListener('click', function () {
+    stopScan();
+    setBusy(false);
+  });
 
   // The board only ever fetches after an explicit ask: the Load button here,
   // the Refresh button, or selecting a range once a board is already shown.

@@ -10,6 +10,7 @@
 
   var input = document.getElementById('expEmail');
   var button = document.getElementById('expBtn');
+  var stopBtn = document.getElementById('expStop');
   var statusEl = document.getElementById('expStatus');
   var out = document.getElementById('expResults');
   var progressEl = document.getElementById('expProgress');
@@ -19,6 +20,41 @@
   var untilEl = document.getElementById('expUntil');
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   var lastPercent = 0;
+  var scanId = '';       // server-side handle for the Stop button
+  var controller = null; // aborts the plain-JSON fallback fetch
+  var activeSource = null;
+
+  function newScanId() {
+    var raw = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : 'scan' + Date.now() + Math.floor(Math.random() * 1e9);
+    return String(raw).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+  }
+
+  function tellServerToStop() {
+    if (!scanId) return;
+    try {
+      fetch('/api/scans/' + encodeURIComponent(scanId) + '/cancel', { method: 'POST' })
+        .catch(function () { /* best effort */ });
+    } catch (err) { /* best effort */ }
+  }
+
+  function stopScan() {
+    if (!button.disabled) return; // nothing running
+    if (activeSource) {
+      try { activeSource.close(); } catch (err) { /* already closed */ }
+      activeSource = null;
+    }
+    if (controller) {
+      try { controller.abort(); } catch (err) { /* already aborted */ }
+    }
+    tellServerToStop();
+    hideProgress();
+    out.innerHTML = '';
+    lastPercent = 0;
+    setLoading(false);
+    setStatus('Scan stopped — nothing was loaded. Check the email and try again.');
+  }
 
   function esc(value) {
     return String(value === null || value === undefined ? '' : value).replace(/[&<>"']/g, function (c) {
@@ -58,6 +94,7 @@
   function setLoading(loading) {
     button.disabled = loading;
     button.textContent = loading ? 'Checking…' : 'Check requests';
+    if (stopBtn) stopBtn.hidden = !loading;
     out.setAttribute('aria-busy', String(loading));
   }
 
@@ -173,15 +210,18 @@
     var parts = ['email=' + encodeURIComponent(email)];
     if (sinceEl && sinceEl.value) parts.push('since=' + encodeURIComponent(sinceEl.value));
     if (untilEl && untilEl.value) parts.push('until=' + encodeURIComponent(untilEl.value));
+    if (scanId) parts.push('scanId=' + encodeURIComponent(scanId));
     return parts.join('&');
   }
 
   function loadJson(email) {
     setLoading(true);
+    scanId = newScanId();
+    controller = (typeof AbortController === 'function') ? new AbortController() : null;
     showProgress({ phase: 'fetching' });
     setStatus('Scanning requests for ' + email + '…');
 
-    fetch('/api/pending?' + buildQuery(email))
+    fetch('/api/pending?' + buildQuery(email), controller ? { signal: controller.signal } : undefined)
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (body) {
           if (!res.ok) {
@@ -197,6 +237,7 @@
         render(data);
       })
       .catch(function (err) {
+        if (err && err.name === 'AbortError') return; // stopped by the user
         hideProgress();
         out.innerHTML = '';
         setStatus(err.message || 'Could not load requests for that email.', true);
@@ -208,6 +249,8 @@
     setLoading(true);
     out.innerHTML = '';
     lastPercent = 0;
+    scanId = newScanId();
+    controller = (typeof AbortController === 'function') ? new AbortController() : null;
     showProgress({ phase: 'fetching' });
     setStatus('Scanning requests for ' + email + '…');
 
@@ -216,6 +259,7 @@
 
     try {
       source = new EventSource('/api/pending/stream?' + buildQuery(email));
+      activeSource = source;
     } catch (err) {
       loadJson(email);
       return;
@@ -224,6 +268,7 @@
     function finish() {
       settled = true;
       try { source.close(); } catch (err) { /* already closed */ }
+      if (activeSource === source) activeSource = null;
       hideProgress();
       setLoading(false);
     }
@@ -298,6 +343,11 @@
     }).catch(function () {
       setStatus('Could not copy ' + id + ' — select the ID and copy it manually.', true);
     });
+  });
+
+  stopBtn.addEventListener('click', function (e) {
+    e.preventDefault();
+    stopScan();
   });
 
   form.addEventListener('submit', function (e) {

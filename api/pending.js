@@ -1,6 +1,7 @@
 import { mapSubmissionForFrontend } from "./transform.js";
 import { extractStatus, findWorkflowInstanceId, fetchWorkflowInstance } from "./lookup.js";
 import { validateQuery } from "../lib/validation.js";
+import { createScan, endScan, cancelScan } from "../lib/scans.js";
 
 const API_KEY = process.env.JOTFORM_API_KEY;
 const FORM_ID = process.env.JOTFORM_FORM_ID;
@@ -275,7 +276,7 @@ async function mapSubmission(sub) {
  * arrives instead of waiting for every page before starting the workflow
  * lookups. Progress callbacks drive the UI's progress bar.
  */
-async function findPendingForEmail({ email, since, until, onProgress = () => {} }) {
+async function findPendingForEmail({ email, since, until, onProgress = () => {}, signal = null }) {
   const startedAt = Date.now();
   const results = [];
 
@@ -285,6 +286,7 @@ async function findPendingForEmail({ email, since, until, onProgress = () => {} 
   let candidatesTotal = 0;
   let checked = 0;
   let truncated = false;
+  let stopped = false;
 
   const limit = createLimiter(WORKFLOW_CONCURRENCY);
   const tasks = [];
@@ -304,6 +306,11 @@ async function findPendingForEmail({ email, since, until, onProgress = () => {} 
   let offset = 0;
 
   while (true) {
+    if (signal?.aborted) {
+      stopped = true;
+      break;
+    }
+
     const offsets = [];
     for (let i = 0; i < PAGE_BATCH; i += 1) {
       const candidate = offset + i * PAGE_SIZE;
@@ -329,6 +336,11 @@ async function findPendingForEmail({ email, since, until, onProgress = () => {} 
     let stop = false;
 
     for (const page of pages) {
+      if (signal?.aborted) {
+        stopped = true;
+        break;
+      }
+
       fetched += page.length;
       const batch = [];
 
@@ -356,6 +368,8 @@ async function findPendingForEmail({ email, since, until, onProgress = () => {} 
 
         for (const sub of candidates) {
           tasks.push(limit(async () => {
+            // Queued behind other lookups: skip work for a stopped scan.
+            if (signal?.aborted) return;
             try {
               const mapped = await mapSubmission(sub);
               const hit = classifyForEmail(mapped, email);
@@ -381,6 +395,7 @@ async function findPendingForEmail({ email, since, until, onProgress = () => {} 
   }
 
   await Promise.all(tasks);
+  if (signal?.aborted) stopped = true;
   report("checking", true);
 
   sortResults(results);
@@ -396,7 +411,8 @@ async function findPendingForEmail({ email, since, until, onProgress = () => {} 
     skipped,
     expired,
     results.length - expired,
-    Date.now() - startedAt
+    Date.now() - startedAt,
+    stopped ? "[STOPPED]" : ""
   );
 
   return {
@@ -405,6 +421,7 @@ async function findPendingForEmail({ email, since, until, onProgress = () => {} 
     until,
     scanned,
     truncated,
+    stopped,
     skipped,
     expired,
     pending: results.length - expired,
@@ -490,12 +507,16 @@ async function pendingHandler(req, res) {
   if (cached) return res.json(cached);
 
   try {
-    const payload = await findPendingForEmail({ email, since, until });
-    storePayload(email, since, until, payload);
+    const signal = createScan(req.query.scanId);
+    const payload = await findPendingForEmail({ email, since, until, signal });
+    // A stopped scan returned partial results — do not serve them from cache.
+    if (!payload.stopped) storePayload(email, since, until, payload);
     res.json(payload);
   } catch (err) {
     console.error("[pending] email=%s error=%s", email, err.message);
     res.status(502).json({ error: "Lookup failed" });
+  } finally {
+    endScan(req.query.scanId);
   }
 }
 
@@ -517,8 +538,12 @@ async function pendingStreamHandler(req, res) {
   if (typeof res.flushHeaders === "function") res.flushHeaders();
 
   let closed = false;
+  let finished = false;
+  const scanId = String(req.query.scanId || '');
   req.on("close", () => {
     closed = true;
+    // Client navigated away or pressed Stop: cancel the server-side walk too.
+    if (!finished) cancelScan(scanId);
   });
 
   const send = (event, data) => {
@@ -532,18 +557,23 @@ async function pendingStreamHandler(req, res) {
   }
 
   try {
+    const signal = createScan(scanId);
     const payload = await findPendingForEmail({
       email,
       since,
       until,
       onProgress: (progress) => send("progress", progress),
+      signal,
     });
-    storePayload(email, since, until, payload);
+    if (!payload.stopped) storePayload(email, since, until, payload);
+    finished = true;
     send("done", payload);
   } catch (err) {
     console.error("[pending] stream email=%s error=%s", email, err.message);
+    finished = true;
     send("failure", { error: "Lookup failed" });
   } finally {
+    endScan(scanId);
     res.end();
   }
 }

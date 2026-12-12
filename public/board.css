@@ -77,6 +77,10 @@
 .bd-refresh:hover { background: var(--blue-2); }
 .bd-refresh:disabled { opacity: .55; cursor: progress; }
 
+/* Stop button for an in-flight scan — shares the refresh button's metrics. */
+.bd-stop { background: var(--red); border-color: var(--red); }
+.bd-stop:hover { background: #8f1e17; }
+
 .bd-auto {
   display: inline-flex;
   align-items: center;

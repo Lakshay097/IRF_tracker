@@ -8,6 +8,7 @@ import lookupHandler from './api/lookup.js';
 import pendingHandler, { pendingStreamHandler } from './api/pending.js';
 import requestsHandler from './api/requests.js';
 import debugHandler from './api/debug.js'; // FIX: was referenced but never imported (M-04)
+import { cancelScan } from './lib/scans.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -85,6 +86,12 @@ const requestsLimiter = rateLimit({
   legacyHeaders: false,
 });
 app.get('/api/requests', requestsLimiter, (req, res) => requestsHandler(req, res));
+
+// Stop button: the UI tags board/pending scans with a scanId and aborts an
+// in-flight one here. Idempotent and safe to call for unknown ids.
+app.post('/api/scans/:scanId/cancel', (req, res) => {
+  res.json({ cancelled: cancelScan(req.params.scanId) });
+});
 
 // FIX M-04: Debug endpoint — disabled in production; only available when DEBUG_ENABLED=true
 if (process.env.DEBUG_ENABLED === 'true') {

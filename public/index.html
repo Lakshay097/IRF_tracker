@@ -45,6 +45,7 @@
             <option value="120">Last 120 days</option>
           </select>
           <button class="bd-refresh" id="boardRefresh" type="button">Refresh</button>
+          <button class="bd-refresh bd-stop" id="boardStop" type="button" hidden>Stop</button>
           <label class="bd-auto"><input type="checkbox" id="boardAuto"> Auto-refresh</label>
         </div>
       </div>
@@ -63,6 +64,7 @@
         <div class="exp-rowf">
           <input class="exp-input" id="expEmail" name="email" type="email" inputmode="email" autocomplete="email" spellcheck="false" placeholder="name@pw.live" aria-describedby="expHelp" required />
           <button class="exp-go" id="expBtn" type="submit">Check requests</button>
+          <button class="exp-go exp-stop" id="expStop" type="button" hidden>Stop</button>
         </div>
         <div class="exp-range">
           <div class="exp-field">

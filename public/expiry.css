@@ -75,6 +75,10 @@
 .exp-go:hover { background: var(--blue-2); }
 .exp-go:disabled { opacity: .55; cursor: progress; }
 
+/* Stop button for an in-flight scan — shares the submit button's metrics. */
+.exp-stop { background: var(--red); border-color: var(--red); }
+.exp-stop:hover { background: #8f1e17; }
+
 .exp-help {
   margin: 9px 0 0;
   font-size: 12.5px;
