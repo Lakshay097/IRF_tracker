@@ -1,0 +1,17 @@
+/* Modern shared app polish, preserved independently of the removed activity feature. */
+body { background: radial-gradient(ellipse at 50% 0, #eef0ff 0, #f6f7fb 460px, #f4f5f8 880px); }
+.brandbar {
+  background: rgba(255,255,255,.88);
+  border-bottom-color: rgba(213,219,236,.8);
+  box-shadow: 0 6px 24px rgba(25,35,70,.035);
+}
+main.wrap { padding-bottom: 64px; }
+.exp-panel, .lookup-panel, .box, #resultArea > .result-card {
+  border-color: rgba(216,221,236,.92);
+  box-shadow: 0 12px 34px rgba(27,37,79,.055), 0 2px 6px rgba(27,37,79,.025);
+}
+.exp-panel { background: linear-gradient(145deg, #fff 0%, #fdfdff 100%); }
+.exp-title { letter-spacing: -.035em; }
+.exp-input { transition: border-color var(--transition), box-shadow var(--transition), background var(--transition); }
+.exp-go, .go { box-shadow: 0 5px 12px rgba(47,63,184,.14); }
+.exp-go:hover:not(:disabled), .go:hover:not(:disabled) { transform: translateY(-1px); }

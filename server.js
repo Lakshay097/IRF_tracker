@@ -5,11 +5,8 @@ import { fileURLToPath } from 'url';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import lookupHandler from './api/lookup.js';
-import loginHandler from './api/auth/login.js';
-import callbackHandler from './api/auth/callback.js';
-import logoutHandler from './api/auth/logout.js';
-import sessionHandler from './api/auth/session.js';
-import refreshHandler from './api/auth/refresh.js';
+import pendingHandler, { pendingStreamHandler } from './api/pending.js';
+import requestsHandler from './api/requests.js';
 import debugHandler from './api/debug.js'; // FIX: was referenced but never imported (M-04)
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -53,14 +50,6 @@ app.use(helmet({
 }));
 
 // FIX M-06: Rate limiters
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,  // 15 minutes
-  max: 20,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Too many requests, please try again later' },
-});
-
 const lookupLimiter = rateLimit({
   windowMs: 60 * 1000,  // 1 minute
   max: 20,
@@ -68,22 +57,34 @@ const lookupLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-app.use('/api/auth', authLimiter);
-
-// Health check — no auth, static 200
+// Health check — static 200
 app.get('/health', (_req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 
-// Auth routes (rate-limited via app.use)
-app.get('/api/auth/login',    (req, res) => loginHandler(req, res));
-app.get('/api/auth/callback', (req, res) => callbackHandler(req, res));
-app.get('/api/auth/logout',               (req, res) => logoutHandler(req, res));
-app.get('/api/auth/session',              (req, res) => sessionHandler(req, res));
-app.post('/api/auth/refresh',             (req, res) => refreshHandler(req, res));
-
 // JotForm lookup (rate-limited)
 app.get('/api/lookup', lookupLimiter, (req, res) => lookupHandler(req, res));
+
+// Requests pending on / expired on an approver email (heavier scan, tighter limit)
+const pendingLimiter = rateLimit({
+  windowMs: 60 * 1000,  // 1 minute
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+app.get('/api/pending', pendingLimiter, (req, res) => pendingHandler(req, res));
+app.get('/api/pending/stream', pendingLimiter, (req, res) => pendingStreamHandler(req, res));
+
+// Request board — the whole range in one call (JotForm is the system of record;
+// this read-only endpoint just mirrors it)
+const requestsLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.get('/api/requests', requestsLimiter, (req, res) => requestsHandler(req, res));
 
 // FIX M-04: Debug endpoint — disabled in production; only available when DEBUG_ENABLED=true
 if (process.env.DEBUG_ENABLED === 'true') {

@@ -1,0 +1,332 @@
+/* Approver-email expiry tracker.
+ * Asks /api/pending for every IRF that is still pending on, or expired on,
+ * the email the user enters, within the chosen date range. The scan streams
+ * progress over SSE; results link into the existing request card. */
+(function () {
+  'use strict';
+
+  var form = document.getElementById('expForm');
+  if (!form) return;
+
+  var input = document.getElementById('expEmail');
+  var button = document.getElementById('expBtn');
+  var statusEl = document.getElementById('expStatus');
+  var out = document.getElementById('expResults');
+  var progressEl = document.getElementById('expProgress');
+  var barEl = document.getElementById('expBar');
+  var progressText = document.getElementById('expProgressText');
+  var sinceEl = document.getElementById('expSince');
+  var untilEl = document.getElementById('expUntil');
+  var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  var lastPercent = 0;
+
+  function esc(value) {
+    return String(value === null || value === undefined ? '' : value).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function toDate(value) {
+    if (!value) return null;
+    var d = new Date(String(value).replace(' ', 'T'));
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function fmtDate(value) {
+    var d = toDate(value);
+    if (!d) return value ? String(value).slice(0, 10) : '—';
+    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  function fmtDay(value) {
+    var d = toDate(value);
+    if (!d) return String(value || '');
+    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  }
+
+  function dateValue(d) {
+    var m = String(d.getMonth() + 1).padStart(2, '0');
+    var day = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+
+  function setStatus(text, isError) {
+    statusEl.textContent = text || '';
+    statusEl.className = 'exp-status' + (isError ? ' is-error' : '');
+  }
+
+  function setLoading(loading) {
+    button.disabled = loading;
+    button.textContent = loading ? 'Checking…' : 'Check requests';
+    out.setAttribute('aria-busy', String(loading));
+  }
+
+  function showProgress(progress) {
+    if (!progressEl || !barEl) return;
+    progressEl.hidden = false;
+
+    var percent;
+    var text;
+
+    if (progress.phase === 'fetching') {
+      percent = 12;
+      text = 'Fetching requests… ' + Number(progress.fetched || 0) + ' so far';
+    } else {
+      var total = Number(progress.total || 0);
+      var checked = Number(progress.checked || 0);
+      percent = total ? 12 + Math.round((checked / total) * 84) : 20;
+      if (progress.done) {
+        text = 'Checked ' + checked + ' approval chain' + (checked === 1 ? '' : 's') + '.';
+      } else {
+        text = 'Fetched ' + Number(progress.fetched || 0) + ' requests · checked ' + checked +
+          (total ? ' of ' + total : '') + ' approval chain' + (checked === 1 ? '' : 's');
+      }
+    }
+
+    // The candidate total grows while pages arrive, so never move backwards.
+    percent = Math.max(lastPercent, Math.max(4, Math.min(100, percent)));
+    lastPercent = percent;
+    barEl.style.width = percent + '%';
+    progressText.textContent = text;
+  }
+
+  function hideProgress() {
+    if (progressEl) progressEl.hidden = true;
+  }
+
+  function rangeLabel(data) {
+    if (!data.since && !data.until) return '';
+    return fmtDay(data.since) + ' – ' + fmtDate(data.until).replace(/ \d{4}$/, '');
+  }
+
+  function render(data) {
+    var results = Array.isArray(data.results) ? data.results : [];
+    var scanned = Number(data.scanned || 0);
+    var range = rangeLabel(data);
+
+    if (!results.length) {
+      out.innerHTML =
+        '<div class="exp-empty">' +
+        '<p class="exp-empty-title">Nothing pending or expired on ' + esc(data.email) + '</p>' +
+        '<p class="exp-empty-hint">Scanned ' + scanned + ' request' + (scanned === 1 ? '' : 's') +
+        (range ? ' raised ' + esc(range) : '') +
+        '. Requests waiting on someone else are not listed here.</p>' +
+        '</div>';
+      setStatus('');
+      return;
+    }
+
+    var head =
+      '<div class="exp-summary">' +
+      '<span class="exp-count exp-count--expired"><b>' + Number(data.expired || 0) + '</b> expired</span>' +
+      '<span class="exp-count exp-count--pending"><b>' + Number(data.pending || 0) + '</b> pending</span>' +
+      '<span class="exp-meta">' + scanned + ' request' + (scanned === 1 ? '' : 's') + ' scanned' +
+      (range ? ' · ' + esc(range) : '') +
+      '</span>' +
+      '</div>';
+
+    var rows = results.map(function (item) {
+      var isExpired = item.kind === 'expired';
+      var stageEmails = (item.stageEmails || []).join(' or ');
+      var dateLabel = isExpired ? fmtDate(item.expiredAt) : fmtDate(item.raisedAt);
+      var dateTitle = isExpired ? 'Expired on' : 'Raised on';
+      // A request can expire and come back: the flow gets restarted and the
+      // request is pending (or expired) again. Keep that history on the row.
+      var restartTag = item.restartedAt
+        ? '<small class="exp-restarted">\u21bb flow restarted ' + esc(fmtDate(item.restartedAt)) +
+          '</small>'
+        : '';
+
+      return (
+        '<div class="exp-item">' +
+        '<a class="exp-id" href="/' + encodeURIComponent(item.requestId) + '" title="Open ' +
+        esc(item.requestId) + '">' + esc(item.requestId) + '</a>' +
+        '<span class="exp-badge exp-badge--' + (isExpired ? 'expired' : 'pending') + '">' +
+        (isExpired ? 'Expired' : 'Pending') + '</span>' +
+        '<span class="exp-who">' + esc(item.fullName || 'Unknown requester') +
+        '<small>' + esc(item.officialEmail || item.typeOfRequest || '') + '</small></span>' +
+        '<span class="exp-stage">' + esc(item.stageLabel || 'Approver') +
+        (stageEmails ? '<small>' + esc(stageEmails) + '</small>' : '') + restartTag + '</span>' +
+        '<span class="exp-date" title="' + esc(dateTitle) + '">' + esc(dateLabel) + '</span>' +
+        '<button class="exp-copy" type="button" data-copy="' + esc(item.requestId) +
+        '" aria-label="Copy ' + esc(item.requestId) + '">Copy ID</button>' +
+        '</div>'
+      );
+    }).join('');
+
+    out.innerHTML = head +
+      '<div class="exp-list" role="list">' +
+      '<div class="exp-item exp-item--head" aria-hidden="true">' +
+      '<span>Request</span><span>Status</span><span>Requested by</span>' +
+      '<span>Stuck with</span><span>Date</span><span></span></div>' +
+      rows +
+      '</div>';
+
+    var note = data.truncated
+      ? ' Stopped at the scan limit before the start date.'
+      : '';
+    setStatus('Scanned ' + scanned + ' request' + (scanned === 1 ? '' : 's') +
+      (range ? ' raised ' + range : '') + '.' + note);
+  }
+
+  function buildQuery(email) {
+    var parts = ['email=' + encodeURIComponent(email)];
+    if (sinceEl && sinceEl.value) parts.push('since=' + encodeURIComponent(sinceEl.value));
+    if (untilEl && untilEl.value) parts.push('until=' + encodeURIComponent(untilEl.value));
+    return parts.join('&');
+  }
+
+  function loadJson(email) {
+    setLoading(true);
+    showProgress({ phase: 'fetching' });
+    setStatus('Scanning requests for ' + email + '…');
+
+    fetch('/api/pending?' + buildQuery(email))
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          if (!res.ok) {
+            var details = body.details && (body.details.since || body.details.until || body.details.email);
+            throw new Error(details || body.error || 'Lookup failed (' + res.status + ')');
+          }
+          return body;
+        });
+      })
+      .then(function (data) {
+        hideProgress();
+        setStatus('');
+        render(data);
+      })
+      .catch(function (err) {
+        hideProgress();
+        out.innerHTML = '';
+        setStatus(err.message || 'Could not load requests for that email.', true);
+      })
+      .then(function () { setLoading(false); });
+  }
+
+  function load(email) {
+    setLoading(true);
+    out.innerHTML = '';
+    lastPercent = 0;
+    showProgress({ phase: 'fetching' });
+    setStatus('Scanning requests for ' + email + '…');
+
+    var settled = false;
+    var source;
+
+    try {
+      source = new EventSource('/api/pending/stream?' + buildQuery(email));
+    } catch (err) {
+      loadJson(email);
+      return;
+    }
+
+    function finish() {
+      settled = true;
+      try { source.close(); } catch (err) { /* already closed */ }
+      hideProgress();
+      setLoading(false);
+    }
+
+    source.addEventListener('progress', function (ev) {
+      try { showProgress(JSON.parse(ev.data)); } catch (err) { /* ignore */ }
+    });
+
+    source.addEventListener('done', function (ev) {
+      if (settled) return;
+      var data;
+      try {
+        data = JSON.parse(ev.data);
+      } catch (err) {
+        finish();
+        setStatus('Unexpected response from the server.', true);
+        return;
+      }
+      finish();
+      setStatus('');
+      render(data);
+    });
+
+    source.addEventListener('failure', function (ev) {
+      if (settled) return;
+      var message = 'Lookup failed';
+      try { message = JSON.parse(ev.data).error || message; } catch (err) { /* ignore */ }
+      finish();
+      out.innerHTML = '';
+      setStatus(message + '.', true);
+    });
+
+    // A stream can be cut by a proxy; the plain JSON endpoint still works.
+    source.onerror = function () {
+      if (settled) return;
+      finish();
+      loadJson(email);
+    };
+  }
+
+  function copyToClipboard(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      document.body.removeChild(area);
+      if (ok) resolve(); else reject(new Error('Copy failed'));
+    });
+  }
+
+  out.addEventListener('click', function (e) {
+    var button = e.target.closest('[data-copy]');
+    if (!button) return;
+
+    var id = button.getAttribute('data-copy');
+    copyToClipboard(id).then(function () {
+      button.textContent = 'Copied';
+      button.classList.add('is-copied');
+      setTimeout(function () {
+        button.textContent = 'Copy ID';
+        button.classList.remove('is-copied');
+      }, 1400);
+    }).catch(function () {
+      setStatus('Could not copy ' + id + ' — select the ID and copy it manually.', true);
+    });
+  });
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var email = String(input.value || '').trim().toLowerCase();
+
+    if (!EMAIL_RE.test(email)) {
+      setStatus('Enter a valid email address, e.g. name@pw.live.', true);
+      input.focus();
+      return;
+    }
+
+    if (sinceEl && untilEl && sinceEl.value && untilEl.value && sinceEl.value > untilEl.value) {
+      setStatus('The start date must be on or before the end date.', true);
+      sinceEl.focus();
+      return;
+    }
+
+    input.value = email;
+    load(email);
+  });
+
+  // Default range: today and yesterday (two calendar days). Dates remain editable.
+  (function initDates() {
+    if (!sinceEl || !untilEl || sinceEl.value || untilEl.value) return;
+    var now = new Date();
+    untilEl.value = dateValue(now);
+    var back = new Date(now);
+    back.setDate(back.getDate() - 1);
+    sinceEl.value = dateValue(back);
+  })();
+})();

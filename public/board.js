@@ -1,0 +1,317 @@
+/* Request board — a read-only view of every IRF in JotForm for the chosen
+ * range: who each request is waiting on, what has expired where, and what is
+ * decided. JotForm is the system of record; nothing here writes anywhere.
+ * Data comes from /api/requests (server-side JotForm scan, 60s cached). */
+(function () {
+  'use strict';
+
+  var panel = document.getElementById('boardPanel');
+  if (!panel) return;
+
+  var rangeEl = document.getElementById('boardRange');
+  var refreshBtn = document.getElementById('boardRefresh');
+  var autoEl = document.getElementById('boardAuto');
+  var metaEl = document.getElementById('boardMeta');
+  var searchEl = document.getElementById('boardSearch');
+  var contentEl = document.getElementById('boardContent');
+
+  var AUTO_INTERVAL_MS = 60 * 1000;
+  var PENDING_PREVIEW = 25; // longest-waiting rows shown by default
+  var CLOSED_PREVIEW = 12; // show the newest decided rows by default
+  // JotForm does not auto-expire every workflow task — requests can sit for
+  // months. The board flags those waits as stale so they surface like the
+  // expired ones would.
+  var STALE_AFTER_DAYS = 14;
+
+  var payload = null;   // last /api/requests response
+  var token = 0;        // races: only the newest fetch may render
+  var autoTimer = null;
+  var loaded = false;   // the board never fetches on page open — only on request
+
+  var LOAD_FACTS = 'Opening the tracker fetches nothing from JotForm. Loading the board runs a full scan ' +
+    'of the chosen range (~20–45s for a month, ~45s for 90 days, cached 4 minutes on the server).';
+
+  function showOptIn() {
+    contentEl.classList.remove('bd-skeleton');
+    metaEl.textContent = 'Board not loaded — showing this page fetches nothing from JotForm.';
+    contentEl.innerHTML =
+      '<div class="bd-state">' +
+      '<b>Board not loaded.</b><br>' + esc(LOAD_FACTS) +
+      '<div style="margin-top:12px"><button class="bd-refresh bd-load" type="button">Load board</button></div>' +
+      '</div>';
+  }
+
+  function esc(value) {
+    return String(value === null || value === undefined ? '' : value).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function toDate(value) {
+    if (!value) return null;
+    var d = new Date(String(value).replace(' ', 'T'));
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function fmtDate(value) {
+    var d = toDate(value);
+    if (!d) return value ? esc(String(value).slice(0, 10)) : '—';
+    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  function fmtTime(d) {
+    return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function daysSince(value) {
+    var d = toDate(value);
+    if (!d) return null;
+    var now = new Date();
+    var a = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    var b = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    return Math.max(0, Math.round((a - b) / 86400000));
+  }
+
+  function rangeLabel() {
+    if (!payload) return '';
+    // The month cutoff is computed in UTC from local midnight (same as the
+    // server), so its ISO date can be the previous calendar day — name the
+    // calendar month instead of printing the UTC boundary date.
+    if (rangeEl.value === 'month') {
+      return new Date().toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+    }
+    var from = fmtDate(String(payload.since || '').slice(0, 10));
+    var to = fmtDate(String(payload.until || '').slice(0, 10));
+    if (from === to) return from;
+    return from + ' – ' + to.replace(/ \d{4}$/, '');
+  }
+
+  /* ---------- rendering ---------- */
+
+  function badge(lane, status) {
+    var cls = 'bd-badge--' + lane;
+    var text = status || (lane === 'pending' ? 'Pending' : lane === 'expired' ? 'Expired' : 'Decided');
+    // Approved rows deserve their green even though they are "closed".
+    if (lane === 'closed' && /approv|complet/i.test(text)) cls = 'bd-badge--approved';
+    return '<span class="bd-badge ' + cls + '">' + esc(text) + '</span>';
+  }
+
+  function waitChip(row) {
+    if (row.lane === 'closed') return '<span class="bd-wait">done</span>';
+    var since = row.lane === 'expired' ? (row.expiredAt || row.updatedAt || row.raisedAt) : (row.waitingSince || row.raisedAt);
+    var days = daysSince(since);
+    var cls = row.lane === 'expired' ? ' is-expired' : days >= STALE_AFTER_DAYS ? ' is-stale' : days >= 5 ? ' is-soon' : '';
+    var label = row.lane === 'expired'
+      ? 'expired ' + (days === 0 ? 'today' : days + 'd')
+      : days === 0 ? 'today' : days + 'd';
+    var title = row.lane === 'expired' ? 'Expired on ' + fmtDate(row.expiredAt || since) : 'Waiting since ' + fmtDate(since);
+    return '<span class="bd-wait' + cls + '" title="' + title + '">' + esc(label) + '</span>';
+  }
+
+  function stageLine(row) {
+    var parts = [];
+    if (row.stageLabel) parts.push(esc(row.stageLabel));
+    var holders = (row.holder || []).filter(Boolean);
+    if (holders.length) parts.push('<small>' + esc(holders.join(' or ')) + '</small>');
+    if (!parts.length) {
+      parts.push('<small>' + esc(row.pendingStage || row.status || '') + '</small>');
+    }
+    var html = parts.join(' · ');
+    if (row.lane === 'expired' && row.restartedAt) {
+      html += '<span class="bd-restarted">&#8635; restarted ' + fmtDate(row.restartedAt) + '</span>';
+    }
+    return '<span class="bd-stage">' + html + '</span>';
+  }
+
+  function rowHtml(row) {
+    var id = row.requestId || ('#' + row.submissionId);
+    var href = '/' + encodeURIComponent(id);
+    var detail = [];
+    if (row.requestType) detail.push(esc(row.requestType));
+    if (row.department) detail.push(esc(row.department));
+    var items = String(row.items || '').trim();
+    return (
+      '<a class="bd-row is-' + esc(row.lane) + '" href="' + href + '" title="Open ' + esc(id) + '">' +
+      '<span class="bd-id">' + esc(id) + '<small>' + esc(fmtDate(row.raisedAt)) + '</small></span>' +
+      '<span class="bd-main">' + badge(row.lane, row.status) + stageLine(row) + '</span>' +
+      '<span class="bd-person"><b>' + esc(row.requestedBy || 'Unknown') + '</b>' +
+      '<small>' + esc(row.officialEmail || '') + '</small></span>' +
+      '<span class="bd-detail"><span>' + (detail.join(' &middot; ') || '&mdash;') + '</span>' +
+      (items ? '<span class="bd-items">' + esc(items) + '</span>' : '') +
+      '</span>' +
+      waitChip(row) +
+      '</a>'
+    );
+  }
+
+  function laneHtml(lane, title, note, rows, cap) {
+    if (!rows) return '';
+    var shown = cap && rows.length > cap ? rows.slice(0, cap) : rows;
+    var body = shown.length
+      ? '<div class="bd-list">' + shown.map(rowHtml).join('') + '</div>'
+      : '<div class="bd-empty-lane">Nothing here in this range.</div>';
+    var more = cap && rows.length > cap
+      ? '<button class="bd-toggle" type="button" data-showall="' + lane + '">Show all ' + rows.length + ' request' + (rows.length === 1 ? '' : 's') + '</button>'
+      : '';
+
+    return (
+      '<section class="bd-lane is-' + lane + '" aria-label="' + esc(title) + '">' +
+      '<div class="bd-lane-head">' +
+      '<h3 class="bd-lane-title">' + esc(title) + '</h3>' +
+      '<span class="bd-lane-count">' + rows.length + '</span>' +
+      (note ? '<span class="bd-lane-note">' + note + '</span>' : '') +
+      '</div>' +
+      body +
+      more +
+      '</section>'
+    );
+  }
+
+  function matches(row, q) {
+    if (!q) return true;
+    var hay = [row.requestId, row.requestedBy, row.officialEmail, row.department,
+      row.requestType, row.requestFor, row.items, row.stageLabel, (row.holder || []).join(' '), row.status]
+      .join(' ').toLowerCase();
+    return hay.indexOf(q) !== -1;
+  }
+
+  function render() {
+    if (!payload) return;
+    var q = String(searchEl.value || '').trim().toLowerCase();
+
+    var pending = (payload.rows.pending || []).filter(function (r) { return matches(r, q); });
+    var expired = (payload.rows.expired || []).filter(function (r) { return matches(r, q); });
+    var closed = (payload.rows.closed || []).filter(function (r) { return matches(r, q); });
+
+    if (!(pending.length || expired.length || closed.length)) {
+      contentEl.innerHTML =
+        '<div class="bd-state"><b>No requests match ' + esc(q ? '\u201C' + q + '\u201D' : 'this range') + '.</b><br>' +
+        'Scanned ' + Number(payload.scanned || 0) + ' submissions ' + esc(rangeLabel()) + '.</div>';
+      return;
+    }
+
+    var staleCount = pending.filter(function (r) {
+      var d = daysSince(r.waitingSince || r.raisedAt);
+      return d !== null && d >= STALE_AFTER_DAYS;
+    }).length;
+    var pendingNote = 'longest wait first' +
+      (staleCount ? ' &middot; <span style="color:var(--red)">' + staleCount + ' waiting past ' + STALE_AFTER_DAYS + ' days</span>' : '');
+
+    contentEl.innerHTML =
+      laneHtml('pending', 'Waiting on someone', pendingNote, pending, PENDING_PREVIEW) +
+      laneHtml('expired', 'Expired', 'most recent expiry first', expired) +
+      laneHtml('closed', 'Decided', '', closed, CLOSED_PREVIEW);
+  }
+
+  function renderMeta() {
+    if (!payload) return;
+    var c = payload.counts || {};
+    var bits = [];
+    bits.push('Scanned <b>' + Number(payload.scanned || 0) + '</b> requests');
+    bits.push(esc(rangeLabel()));
+    if (payload.truncated) bits.push('<span style="color:var(--amber)">stopped at scan ceiling</span>');
+    var now = new Date();
+    metaEl.innerHTML =
+      bits.join('<span class="bd-dot">&middot;</span>') +
+      ' <span class="bd-dot">&middot;</span> waiting <b>' + Number(c.pending || 0) + '</b>' +
+      ', expired <b style="color:var(--red)">' + Number(c.expired || 0) + '</b>' +
+      ', decided <b>' + Number(c.closed || 0) + '</b>' +
+      ' <span class="bd-dot">&middot;</span> updated ' + esc(fmtTime(now));
+  }
+
+  /* ---------- data ---------- */
+
+  function setBusy(busy) {
+    refreshBtn.disabled = busy;
+    contentEl.setAttribute('aria-busy', String(busy));
+  }
+
+  function load(options) {
+    options = options || {};
+    var myToken = ++token;
+    if (!options.keepList) {
+      contentEl.classList.add('bd-skeleton');
+      contentEl.innerHTML = '<div class="bd-list">' +
+        '<div class="bd-row"><span class="bd-id">·······</span></div>'.repeat(6) +
+        '</div>';
+    }
+    setBusy(true);
+    metaEl.textContent = 'Loading requests from JotForm…';
+
+    fetch('/api/requests?range=' + encodeURIComponent(rangeEl.value))
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          if (!res.ok) {
+            var details = body.details && (body.details.range || body.details.since || body.details.until);
+            throw new Error(details || body.error || 'Lookup failed (' + res.status + ')');
+          }
+          return body;
+        });
+      })
+      .then(function (body) {
+        if (myToken !== token) return;
+        payload = body;
+        loaded = true;
+        contentEl.classList.remove('bd-skeleton');
+        renderMeta();
+        render();
+      })
+      .catch(function (err) {
+        if (myToken !== token) return;
+        contentEl.classList.remove('bd-skeleton');
+        if (!payload) contentEl.innerHTML = '';
+        metaEl.innerHTML = '<span style="color:var(--red)">' + esc(err.message || 'Could not load requests.') + '</span>';
+        if (!payload) {
+          contentEl.innerHTML = '<div class="bd-state is-error"><b>Could not load the request board.</b><br>' +
+            esc(err.message || 'Try Refresh in a moment.') + '</div>';
+        }
+      })
+      .then(function () {
+        if (myToken === token) setBusy(false);
+      });
+  }
+
+  /* ---------- events ---------- */
+
+  refreshBtn.addEventListener('click', function () { load(); });
+
+  // The board only ever fetches after an explicit ask: the Load button here,
+  // the Refresh button, or selecting a range once a board is already shown.
+  contentEl.addEventListener('click', function (e) {
+    if (e.target.closest('.bd-load')) load();
+  });
+
+  rangeEl.addEventListener('change', function () {
+    if (!loaded) { showOptIn(); return; }
+    load();
+  });
+
+  searchEl.addEventListener('input', function () { render(); });
+
+  contentEl.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-showall]');
+    if (!btn) return;
+    e.preventDefault();
+    var lane = btn.getAttribute('data-showall');
+    var rows = payload && payload.rows && payload.rows[lane];
+    var list = btn.parentElement.querySelector('.bd-list');
+    if (list && rows) {
+      list.outerHTML = '<div class="bd-list">' + rows.map(rowHtml).join('') + '</div>';
+      btn.remove();
+    }
+  });
+
+  autoEl.addEventListener('change', function () {
+    if (autoEl.checked) {
+      autoTimer = setInterval(function () {
+        if (document.hidden || refreshBtn.disabled || !loaded) return;
+        load({ keepList: true });
+      }, AUTO_INTERVAL_MS);
+    } else {
+      clearInterval(autoTimer);
+      autoTimer = null;
+    }
+  });
+
+  showOptIn(); // never fetch on open — only Load board / Refresh will
+})();

@@ -1,0 +1,292 @@
+/* Approver-email expiry tracker — scoped styles for the .exp-* panel. */
+
+.exp-panel {
+  background: var(--paper-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-sm);
+  padding: clamp(18px, 3vw, 28px);
+  margin-bottom: 22px;
+}
+
+.exp-title {
+  margin: 0;
+  font-size: clamp(21px, 2.6vw, 26px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.exp-lead {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--ink-4);
+  max-width: 62ch;
+}
+
+.exp-form { margin-top: 18px; }
+
+.exp-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-3);
+  margin-bottom: 7px;
+}
+
+.exp-rowf {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.exp-input {
+  flex: 1 1 260px;
+  min-width: 0;
+  font: inherit;
+  font-size: 15px;
+  padding: 11px 13px;
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-sm);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.exp-input:focus {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px var(--blue-glow);
+  background: var(--paper-2);
+}
+
+.exp-go {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--blue);
+  border: 1px solid var(--blue);
+  border-radius: var(--r-sm);
+  padding: 11px 20px;
+  cursor: pointer;
+  transition: background var(--transition);
+}
+
+.exp-go:hover { background: var(--blue-2); }
+.exp-go:disabled { opacity: .55; cursor: progress; }
+
+.exp-help {
+  margin: 9px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-4);
+}
+
+.exp-status {
+  margin-top: 14px;
+  font-size: 13.5px;
+  color: var(--ink-4);
+  min-height: 0;
+}
+
+.exp-status.is-error { color: var(--red); font-weight: 500; }
+
+.exp-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 18px 0 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.exp-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 99px;
+  padding: 4px 12px;
+}
+
+.exp-count b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.exp-count--expired { background: var(--red-light); color: var(--red); }
+.exp-count--pending { background: var(--amber-light); color: var(--amber); }
+
+.exp-meta {
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--ink-4);
+}
+
+.exp-list {
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+
+.exp-item {
+  display: grid;
+  grid-template-columns: 118px 96px minmax(0, 1.3fr) minmax(0, 1fr) 104px 84px;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  text-decoration: none;
+  color: inherit;
+}
+
+.exp-item:last-child { border-bottom: 0; }
+.exp-item:hover { background: var(--paper); }
+.exp-item:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+
+.exp-item--head {
+  background: var(--paper-3);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
+
+.exp-id {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--blue);
+  letter-spacing: .01em;
+  text-decoration: none;
+}
+.exp-id:hover { text-decoration: underline; }
+
+.exp-badge {
+  justify-self: start;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .03em;
+  border-radius: 4px;
+  padding: 3px 9px;
+  white-space: nowrap;
+}
+
+.exp-badge--expired { background: var(--red-light); color: var(--red); border: 1px solid var(--red-border); }
+.exp-badge--pending { background: var(--amber-light); color: var(--amber); border: 1px solid var(--amber-border); }
+
+.exp-who, .exp-stage {
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exp-who small, .exp-stage small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-4);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exp-stage small.exp-restarted { color: var(--amber); }
+
+.exp-date {
+  font-size: 12.5px;
+  color: var(--ink-4);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.exp-empty {
+  border: 1px dashed var(--border-2);
+  border-radius: var(--r-sm);
+  padding: 28px 20px;
+  text-align: center;
+}
+
+.exp-empty-title { margin: 0; font-size: 14.5px; font-weight: 600; }
+.exp-empty-hint { margin: 6px 0 0; font-size: 13px; color: var(--ink-4); }
+
+@media (max-width: 720px) {
+  .exp-item {
+    grid-template-columns: 1fr auto;
+    gap: 6px 12px;
+    padding: 14px;
+  }
+  .exp-item--head { display: none; }
+  .exp-id { grid-column: 1; }
+  .exp-badge { grid-column: 2; grid-row: 1; }
+  .exp-who, .exp-stage, .exp-date { grid-column: 1 / -1; white-space: normal; }
+  .exp-meta { margin-left: 0; }
+}
+
+
+/* scan progress */
+.exp-progress { margin-top: 12px; }
+.exp-progress[hidden] { display: none; }
+.exp-progress-track {
+  height: 5px;
+  background: var(--paper-3);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.exp-progress-fill {
+  display: block;
+  height: 100%;
+  width: 4%;
+  background: var(--blue);
+  border-radius: 99px;
+  transition: width 240ms ease;
+}
+.exp-progress-text {
+  margin: 7px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-4);
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .exp-progress-fill { transition: none; }
+}
+
+.exp-copy {
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-4);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 9px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--transition), background var(--transition), border-color var(--transition);
+}
+.exp-copy:hover {
+  color: var(--blue);
+  border-color: var(--blue);
+  background: var(--blue-light);
+}
+.exp-copy.is-copied {
+  color: var(--green);
+  border-color: var(--green-border);
+  background: var(--green-light);
+}
+@media (max-width: 720px) {
+  .exp-copy { grid-column: 1 / -1; justify-self: start; margin-top: 2px; }
+}
+
+.exp-range {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.exp-field { flex: 1 1 180px; min-width: 0; }
+.exp-range .exp-label { margin-bottom: 5px; }
+.exp-input--date { font-variant-numeric: tabular-nums; }
