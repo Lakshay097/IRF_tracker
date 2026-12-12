@@ -31,6 +31,7 @@
   var loaded = false;   // the board never fetches on page open — only on request
   var scanId = '';      // server-side handle for the Stop button
   var controller = null; // aborts the in-flight /api/requests fetch
+  var lastUpdatedAt = 0;
 
   var LOAD_FACTS = 'Opening the tracker fetches nothing from JotForm. Loading the board runs a full scan ' +
     'of the chosen range (~20–45s for a month, ~45s for 90 days, cached 4 minutes on the server).';
@@ -224,6 +225,15 @@
       laneHtml('closed', 'Decided', '', closed, CLOSED_PREVIEW);
   }
 
+  function agoText(ts) {
+    var mins = Math.floor((Date.now() - ts) / 60000);
+    if (mins < 1) return 'just now';
+    if (mins === 1) return '1 min ago';
+    if (mins < 60) return mins + ' min ago';
+    var hrs = Math.floor(mins / 60);
+    return hrs === 1 ? '1 hr ago' : hrs + ' hrs ago';
+  }
+
   function renderMeta() {
     if (!payload) return;
     var c = payload.counts || {};
@@ -237,8 +247,16 @@
       ' <span class="bd-dot">&middot;</span> waiting <b>' + Number(c.pending || 0) + '</b>' +
       ', expired <b style="color:var(--red)">' + Number(c.expired || 0) + '</b>' +
       ', decided <b>' + Number(c.closed || 0) + '</b>' +
-      ' <span class="bd-dot">&middot;</span> updated ' + esc(fmtTime(now));
+      ' <span class="bd-dot">&middot;</span> updated <b id="boardUpdated">' + esc(agoText(lastUpdatedAt)) + '</b>' +
+      ' <small>(' + esc(fmtTime(now)) + ')</small>';
   }
+
+  // Keep the relative timestamp honest without re-rendering the board.
+  setInterval(function () {
+    if (!payload || !lastUpdatedAt) return;
+    var el = document.getElementById('boardUpdated');
+    if (el) el.textContent = agoText(lastUpdatedAt);
+  }, 30000);
 
   /* ---------- shareable state (#hash) ---------- */
 
@@ -335,10 +353,29 @@
   function applyPayload(body) {
     payload = body;
     loaded = true;
+    lastUpdatedAt = Date.now();
     contentEl.classList.remove('bd-skeleton');
     renderMeta();
     render();
   }
+
+  /* ---------- background-tab completion notice ----------
+   * A board scan can outlast the user's attention. When the tab is hidden
+   * on completion, flash the title (and raise a Notification if the user
+   * has already granted permission — we never nag for it). */
+  var BASE_TITLE = document.title;
+
+  function notifyDone(title, body) {
+    if (!document.hidden) return;
+    document.title = '\u2713 ' + BASE_TITLE;
+    if (window.Notification && Notification.permission === 'granted') {
+      try { new Notification(title, { body: body }); } catch (err) { /* blocked */ }
+    }
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) document.title = BASE_TITLE;
+  });
 
   function renderError(message) {
     contentEl.classList.remove('bd-skeleton');
@@ -439,6 +476,7 @@
       }
       finish();
       applyPayload(body);
+      notifyDone('IRF board ready', 'Scan finished — the board is updated.');
     });
 
     source.addEventListener('failure', function (ev) {

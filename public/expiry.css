@@ -87,6 +87,22 @@
 }
 .exp-range-hint.is-warn { color: #8a5a00; }
 
+/* Date preset chips — one tap for the common ranges. */
+.exp-presets { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.exp-chip {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2, #3d4a54);
+  background: var(--sheet-alt, #fbfbf9);
+  border: 1px solid var(--hairline, #dde0da);
+  border-radius: 99px;
+  padding: 5px 12px;
+  cursor: pointer;
+  transition: background var(--transition, 120ms), border-color var(--transition, 120ms);
+}
+.exp-chip:hover { background: var(--blue-bg, #e9f0f7); border-color: var(--blue, #1b3a5c); }
+
 .exp-help {
   margin: 9px 0 0;
   font-size: 12.5px;

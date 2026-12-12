@@ -81,6 +81,11 @@
             <input class="exp-input exp-input--date" id="expUntil" type="date" />
           </div>
         </div>
+        <div class="exp-presets" id="expPresets">
+          <button type="button" class="exp-chip" data-preset="today">Today</button>
+          <button type="button" class="exp-chip" data-preset="yesterday">Yesterday</button>
+          <button type="button" class="exp-chip" data-preset="7d">Last 7 days</button>
+        </div>
         <p class="exp-range-hint" id="expRangeHint" aria-live="polite"></p>
         <p class="exp-help" id="expHelp">Every request raised in this range is scanned, however many there are. Narrow the dates for a faster check.</p>
       </form>

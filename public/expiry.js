@@ -63,6 +63,24 @@
     });
   }
 
+  /* ---------- background-tab completion notice ----------
+   * A scan can outlast the user's attention. When the tab is hidden on
+   * completion, flash the title (and raise a Notification if the user has
+   * already granted permission — we never nag for it). */
+  var BASE_TITLE = document.title;
+
+  function notifyDone(title, body) {
+    if (!document.hidden) return;
+    document.title = '\u2713 ' + BASE_TITLE;
+    if (window.Notification && Notification.permission === 'granted') {
+      try { new Notification(title, { body: body }); } catch (err) { /* blocked */ }
+    }
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) document.title = BASE_TITLE;
+  });
+
   function toDate(value) {
     if (!value) return null;
     var d = new Date(String(value).replace(' ', 'T'));
@@ -289,6 +307,8 @@
         hideProgress();
         setStatus('');
         render(data);
+        notifyDone('IRF scan finished',
+          Number(data.results && data.results.length || 0) + ' pending/expired on ' + (data.email || 'that email') + '.');
       })
       .catch(function (err) {
         if (err && err.name === 'AbortError') return; // stopped by the user
@@ -344,6 +364,8 @@
       finish();
       setStatus('');
       render(data);
+      notifyDone('IRF scan finished',
+        Number(data.results && data.results.length || 0) + ' pending/expired on ' + (data.email || 'that email') + '.');
     });
 
     source.addEventListener('failure', function (ev) {
@@ -470,6 +492,33 @@
     updateRangeHint();
     load(hashEmail);
   })();
+
+  /* ---------- date preset chips ---------- */
+
+  var presetsEl = document.getElementById('expPresets');
+  if (presetsEl) {
+    presetsEl.addEventListener('click', function (e) {
+      var chip = e.target.closest('[data-preset]');
+      if (!chip || !sinceEl || !untilEl) return;
+      e.preventDefault();
+      var now = new Date();
+      var until = dateValue(now);
+      var since = until;
+      if (chip.getAttribute('data-preset') === 'yesterday') {
+        var back = new Date(now);
+        back.setDate(back.getDate() - 1);
+        since = dateValue(back);
+        until = since;
+      } else if (chip.getAttribute('data-preset') === '7d') {
+        var week = new Date(now);
+        week.setDate(week.getDate() - 6);
+        since = dateValue(week);
+      }
+      sinceEl.value = since;
+      untilEl.value = until;
+      updateRangeHint();
+    });
+  }
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
