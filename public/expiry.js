@@ -286,7 +286,8 @@
     return parts.join('&');
   }
 
-  function loadJson(email) {
+  function loadJson(email, attemptNo) {
+    attemptNo = attemptNo || 0;
     setLoading(true);
     scanId = newScanId();
     controller = (typeof AbortController === 'function') ? new AbortController() : null;
@@ -298,7 +299,9 @@
         return res.json().catch(function () { return {}; }).then(function (body) {
           if (!res.ok) {
             var details = body.details && (body.details.since || body.details.until || body.details.email);
-            throw new Error(details || body.error || 'Lookup failed (' + res.status + ')');
+            var failure = new Error(details || body.error || 'Lookup failed (' + res.status + ')');
+            failure.status = res.status;
+            throw failure;
           }
           return body;
         });
@@ -312,6 +315,13 @@
       })
       .catch(function (err) {
         if (err && err.name === 'AbortError') return; // stopped by the user
+        // One quiet retry when JotForm (or the network) hiccups upstream.
+        var retryable = err.status === 502 || err.status === 503 || err.status === 429 || err.status === undefined;
+        if (retryable && attemptNo < 1) {
+          setStatus('Retrying…');
+          return new Promise(function (r) { setTimeout(r, 1500); })
+            .then(function () { return loadJson(email, attemptNo + 1); });
+        }
         hideProgress();
         out.innerHTML = '';
         setStatus(err.message || 'Could not load requests for that email.', true);

@@ -3502,3 +3502,39 @@
     .multi-table tr.mt-row td:nth-child(7) { grid-area: caret; align-self: center; }
     .mt-items { max-width: none; }
   }
+
+  /* ─── Dark mode — follows the OS preference. Only the token palette
+     changes; every component reads these variables. ─── */
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: #e8eaf2;
+      --ink-2: #c9cddc;
+      --ink-3: #aab0c4;
+      --ink-4: #8b93ab;
+      --ink-5: #6f768c;
+      --paper: #0f1118;
+      --paper-2: #161923;
+      --paper-3: #1e2230;
+      --border: #2a2f42;
+      --border-2: #3a4058;
+      --blue: #6b8aff;
+      --blue-2: #89a2ff;
+      --blue-light: #1d2540;
+      --blue-glow: rgba(107, 138, 255, 0.18);
+      --green: #3ecf8e;
+      --green-light: #12291f;
+      --green-border: #2a5c46;
+      --amber: #e5a83c;
+      --amber-light: #2d2310;
+      --amber-border: #6b5423;
+      --red: #ff6b5e;
+      --red-light: #2d1512;
+      --red-border: #6b3530;
+      --purple: #9d7bff;
+      --shadow-xs: 0 1px 2px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.04);
+      --shadow-sm: 0 2px 8px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.05);
+      --shadow-md: 0 8px 24px rgba(0,0,0,0.5), 0 2px 6px rgba(0,0,0,0.35);
+      --shadow-lg: 0 20px 56px rgba(0,0,0,0.55), 0 4px 12px rgba(0,0,0,0.4);
+      color-scheme: dark;
+    }
+  }

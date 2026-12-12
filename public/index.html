@@ -7,9 +7,9 @@
   <link rel="icon" href="./assets/pw-logo.jpg" type="image/jpeg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/app.css?v=15" />
-  <link rel="stylesheet" href="/expiry.css?v=7" />
-  <link rel="stylesheet" href="/board.css?v=2" />
+  <link rel="stylesheet" href="/app.css?v=16" />
+  <link rel="stylesheet" href="/expiry.css?v=8" />
+  <link rel="stylesheet" href="/board.css?v=3" />
   <link rel="stylesheet" href="/polish.css?v=1" />
 </head>
 <body>
@@ -46,6 +46,7 @@
           </select>
           <button class="bd-refresh" id="boardRefresh" type="button">Refresh</button>
           <button class="bd-refresh bd-stop" id="boardStop" type="button" hidden>Stop</button>
+          <button class="bd-refresh" id="boardExport" type="button" hidden title="Download every row on the board as Excel (.xlsx)">Export XLSX</button>
           <label class="bd-auto"><input type="checkbox" id="boardAuto"> Auto-refresh</label>
         </div>
         <p class="bd-range-hint" id="boardRangeHint" aria-live="polite"></p>

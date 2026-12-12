@@ -284,6 +284,7 @@
 
   var progressEl = document.getElementById('boardProgress');
   var barEl = document.getElementById('boardBar');
+  var exportBtn = document.getElementById('boardExport');
   var activeSource = null;
   var lastPercent = 0;
 
@@ -354,9 +355,49 @@
     payload = body;
     loaded = true;
     lastUpdatedAt = Date.now();
+    if (exportBtn) exportBtn.hidden = false;
     contentEl.classList.remove('bd-skeleton');
     renderMeta();
     render();
+  }
+
+  /* ---------- export (same XLSX path as the lookup view) ---------- */
+
+  function exportBoard() {
+    if (!payload || typeof XLSX === 'undefined') return;
+    var rows = [];
+    ['pending', 'expired', 'closed'].forEach(function (lane) {
+      (payload.rows[lane] || []).forEach(function (r) {
+        rows.push({
+          Lane: lane,
+          Status: r.status || '',
+          Request: r.requestId || '',
+          Raised: r.raisedAt || '',
+          RequestedBy: r.requestedBy || '',
+          Email: r.officialEmail || '',
+          Department: r.department || '',
+          Type: r.requestType || '',
+          Items: r.items || '',
+          Stage: r.stageLabel || '',
+          'Waiting with': (r.holder || []).join(' or '),
+          'Waiting since': r.waitingSince || '',
+          'Expired at': r.expiredAt || '',
+          Updated: r.updatedAt || '',
+        });
+      });
+    });
+    if (!rows.length) return;
+    var stamp = new Date().toISOString().slice(0, 10);
+    var ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = Object.keys(rows[0]).map(function (k) {
+      var maxLen = Math.max.apply(null, [k.length].concat(rows.map(function (r) {
+        return String(r[k] === undefined || r[k] === null ? '' : r[k]).length;
+      })));
+      return { wch: Math.min(42, Math.max(12, maxLen + 2)) };
+    });
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'IRF Board');
+    XLSX.writeFile(wb, 'irf-board-' + stamp + '.xlsx');
   }
 
   /* ---------- background-tab completion notice ----------
@@ -389,7 +430,8 @@
 
   /* Plain-JSON fallback — used when the SSE stream is cut by a proxy or
    * EventSource is unavailable. Still cancellable via the scan registry. */
-  function loadJson(myToken) {
+  function loadJson(myToken, attemptNo) {
+    attemptNo = attemptNo || 0;
     fetch('/api/requests?range=' + encodeURIComponent(rangeEl.value) +
         '&scanId=' + encodeURIComponent(scanId),
         controller ? { signal: controller.signal } : undefined)
@@ -397,7 +439,9 @@
         return res.json().catch(function () { return {}; }).then(function (body) {
           if (!res.ok) {
             var details = body.details && (body.details.range || body.details.since || body.details.until);
-            throw new Error(details || body.error || 'Lookup failed (' + res.status + ')');
+            var failure = new Error(details || body.error || 'Lookup failed (' + res.status + ')');
+            failure.status = res.status;
+            throw failure;
           }
           return body;
         });
@@ -410,6 +454,13 @@
       .catch(function (err) {
         if (err && err.name === 'AbortError') return; // stopped by the user
         if (myToken !== token) return;
+        // One quiet retry when JotForm (or the network) hiccups upstream.
+        var retryable = err.status === 502 || err.status === 503 || err.status === 429 || err.status === undefined;
+        if (retryable && attemptNo < 1) {
+          metaEl.textContent = 'Retrying…';
+          return new Promise(function (r) { setTimeout(r, 1500); })
+            .then(function () { if (myToken === token) return loadJson(myToken, attemptNo + 1); });
+        }
         hideProgress();
         renderError(err.message);
       })
@@ -506,6 +557,8 @@
     stopScan();
     setBusy(false);
   });
+
+  if (exportBtn) exportBtn.addEventListener('click', exportBoard);
 
   // The board only ever fetches after an explicit ask: the Load button here,
   // the Refresh button, or selecting a range once a board is already shown.
