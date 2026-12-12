@@ -5,7 +5,7 @@ import {
   fetchWorkflowInstance,
 } from "./lookup.js";
 import { needsWorkflowDetails } from "./pending.js";
-import { createScan, endScan } from "../lib/scans.js";
+import { createScan, endScan, cancelScan } from "../lib/scans.js";
 
 const API_KEY = process.env.JOTFORM_API_KEY;
 const FORM_ID = process.env.JOTFORM_FORM_ID;
@@ -172,6 +172,8 @@ async function fetchWindow(win, since, until, state, signal) {
     const filter = { "status:ne": ["ARCHIVED", "DELETED"], "created_at:gt": win.gt };
     if (win.lt) filter["created_at:lt"] = win.lt;
     const page = await requestPage(filter, offset);
+    state.fetched = state.count; // pages land in batches; report the running total
+    state.onFetched?.(state.fetched);
 
     // Belt and braces: keep only rows inside [since, until] even if the
     // API ever stops honouring the filter.
@@ -196,7 +198,7 @@ async function fetchWindow(win, since, until, state, signal) {
 /** Windowed fetch — offsets restart at 0 inside each 7-day window; a few
  *  windows run in parallel so wide ranges stay reasonably quick, while pages
  *  inside a window stay sequential to respect the ceiling. */
-async function fetchSubmissions(since, until, signal) {
+async function fetchSubmissions(since, until, signal, onFetched = () => {}) {
   const windows = [];
   for (let gt = since; gt < until; ) {
     const ltCandidate = new Date(new Date(`${gt}Z`).getTime() + WINDOW_DAYS * 86400000)
@@ -207,7 +209,7 @@ async function fetchSubmissions(since, until, signal) {
     gt = ltCandidate;
   }
 
-  const state = { count: 0, limitHit: false };
+  const state = { count: 0, limitHit: false, fetched: 0, onFetched };
   const windowLimiter = createLimiter(3);
   const batches = await Promise.all(
     windows.map((win) => windowLimiter(() => fetchWindow(win, since, until, state, signal)))
@@ -376,11 +378,30 @@ function storePayload(key, payload) {
   }
 }
 
-async function buildBoard({ since, until, signal = null }) {
+async function buildBoard({ since, until, signal = null, onProgress = () => {} }) {
   const startedAt = Date.now();
-  const { submissions, truncated } = await fetchSubmissions(since, until, signal);
+
+  // Progress reporting: fetched counts submissions pulled from JotForm,
+  // checked/total counts workflow-instance lookups resolved.
+  let checked = 0;
+  let liveTotal = 0;
+  let fetchedTotal = 0;
+  const report = (phase, done = false) => onProgress({
+    phase,
+    fetched: fetchedTotal,
+    checked,
+    total: liveTotal,
+    done,
+  });
+
+  const { submissions, truncated } = await fetchSubmissions(since, until, signal, (fetched) => {
+    fetchedTotal = fetched;
+    report("fetching");
+  });
 
   const live = submissions.filter(needsWorkflowDetails);
+  liveTotal = live.length;
+  report("checking");
   const limit = createLimiter(WF_CONCURRENCY);
 
   const liveRows = await Promise.all(
@@ -396,6 +417,8 @@ async function buildBoard({ since, until, signal = null }) {
           console.error("[requests] submission %s failed: %s", sub.id, err.message);
           return null;
         } finally {
+          checked += 1;
+          if (checked % 5 === 0) report("checking");
           await sleep(WF_PAUSE_MS);
         }
       })
@@ -405,6 +428,8 @@ async function buildBoard({ since, until, signal = null }) {
   const closedRows = submissions
     .filter((sub) => !needsWorkflowDetails(sub))
     .map(buildClosedRow);
+
+  report("checking", true);
 
   const rows = [...liveRows, ...closedRows].filter(Boolean);
 
@@ -494,4 +519,81 @@ async function requestsHandler(req, res) {
   }
 }
 
+/**
+ * Streaming variant for the UI: Server-Sent Events with `progress` updates and
+ * a final `done` payload, so a long board scan shows live progress instead of
+ * a bare skeleton. Same shape as the pending stream.
+ */
+async function requestsStreamHandler(req, res) {
+  const parsed = readRequest(req.query);
+  if (parsed.error) return res.status(400).json(parsed.error);
+
+  const { since, until } = parsed;
+
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  if (typeof res.flushHeaders === "function") res.flushHeaders();
+
+  let closed = false;
+  let finished = false;
+  const scanId = String(req.query.scanId || '');
+  req.on("close", () => {
+    closed = true;
+    if (!finished) cancelScan(scanId);
+  });
+
+  const send = (event, data) => {
+    if (!closed) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+
+  const key = cacheKey(since, until);
+  const cached = cachedPayload(key);
+  if (cached) {
+    finished = true;
+    send("done", cached);
+    return res.end();
+  }
+
+  // Collapse identical concurrent scans into one JotForm walk.
+  const running = inFlight.get(key);
+  if (running) {
+    finished = true;
+    try {
+      send("done", await running);
+    } catch {
+      send("failure", { error: "Lookup failed" });
+    }
+    return res.end();
+  }
+
+  try {
+    const signal = createScan(scanId);
+    const job = buildBoard({ since, until, signal, onProgress: (p) => send("progress", p) })
+      .then((payload) => {
+        if (!payload.stopped) storePayload(key, payload);
+        inFlight.delete(key);
+        return payload;
+      })
+      .catch((err) => {
+        console.error("[requests] %s..%s error=%s", since, until, err.message);
+        inFlight.delete(key);
+        throw err;
+      });
+    inFlight.set(key, job);
+
+    const payload = await job;
+    finished = true;
+    send("done", payload);
+  } catch {
+    finished = true;
+    send("failure", { error: "Lookup failed" });
+  } finally {
+    endScan(scanId);
+    res.end();
+  }
+}
+
 export default requestsHandler;
+export { requestsStreamHandler };

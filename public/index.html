@@ -48,8 +48,12 @@
           <button class="bd-refresh bd-stop" id="boardStop" type="button" hidden>Stop</button>
           <label class="bd-auto"><input type="checkbox" id="boardAuto"> Auto-refresh</label>
         </div>
+        <p class="bd-range-hint" id="boardRangeHint" aria-live="polite"></p>
       </div>
       <p class="bd-meta" id="boardMeta" role="status" aria-live="polite"></p>
+      <div class="bd-progress" id="boardProgress" hidden>
+        <div class="bd-progress-track"><span class="bd-progress-fill" id="boardBar"></span></div>
+      </div>
       <input class="bd-search" id="boardSearch" type="search"
              placeholder="Filter by ID, person, department, request type or stage" aria-label="Filter board rows">
       <div id="boardContent" aria-live="polite" aria-busy="false"></div>
@@ -62,7 +66,8 @@
       <form class="exp-form" id="expForm" novalidate>
         <label class="exp-label" for="expEmail">Approver email</label>
         <div class="exp-rowf">
-          <input class="exp-input" id="expEmail" name="email" type="email" inputmode="email" autocomplete="email" spellcheck="false" placeholder="name@pw.live" aria-describedby="expHelp" required />
+          <input class="exp-input" id="expEmail" name="email" type="email" inputmode="email" autocomplete="email" spellcheck="false" placeholder="name@pw.live" aria-describedby="expHelp" list="recentEmails" required />
+          <datalist id="recentEmails"></datalist>
           <button class="exp-go" id="expBtn" type="submit">Check requests</button>
           <button class="exp-go exp-stop" id="expStop" type="button" hidden>Stop</button>
         </div>
@@ -76,6 +81,7 @@
             <input class="exp-input exp-input--date" id="expUntil" type="date" />
           </div>
         </div>
+        <p class="exp-range-hint" id="expRangeHint" aria-live="polite"></p>
         <p class="exp-help" id="expHelp">Every request raised in this range is scanned, however many there are. Narrow the dates for a faster check.</p>
       </form>
 

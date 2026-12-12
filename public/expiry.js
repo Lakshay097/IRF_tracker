@@ -18,6 +18,7 @@
   var progressText = document.getElementById('expProgressText');
   var sinceEl = document.getElementById('expSince');
   var untilEl = document.getElementById('expUntil');
+  var rangeHintEl = document.getElementById('expRangeHint');
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   var lastPercent = 0;
   var scanId = '';       // server-side handle for the Stop button
@@ -89,6 +90,37 @@
   function setStatus(text, isError) {
     statusEl.textContent = text || '';
     statusEl.className = 'exp-status' + (isError ? ' is-error' : '');
+  }
+
+  // Set expectations before the user commits to a long scan.
+  function updateRangeHint() {
+    if (!rangeHintEl) return;
+    if (!sinceEl.value || !untilEl.value) {
+      rangeHintEl.textContent = '';
+      rangeHintEl.className = 'exp-range-hint';
+      return;
+    }
+    var days = Math.round((new Date(untilEl.value) - new Date(sinceEl.value)) / 86400000) + 1;
+    if (!(days > 0)) {
+      rangeHintEl.textContent = '';
+      rangeHintEl.className = 'exp-range-hint';
+      return;
+    }
+    var text;
+    var warn = false;
+    if (days <= 3) {
+      text = 'Fast — a couple of days of requests.';
+    } else if (days <= 14) {
+      text = 'Scans ' + days + ' days of requests · usually under 15s.';
+    } else if (days <= 60) {
+      text = 'Wide range — ' + days + ' days of requests · can take ~30s. Narrow the dates for a faster check.';
+      warn = true;
+    } else {
+      text = 'Very wide range — ' + days + ' days of requests · expect a minute or more. Narrow the dates, or use Stop if needed.';
+      warn = true;
+    }
+    rangeHintEl.textContent = text;
+    rangeHintEl.className = 'exp-range-hint' + (warn ? ' is-warn' : '');
   }
 
   function setLoading(loading) {
@@ -350,6 +382,57 @@
     stopScan();
   });
 
+  /* ---------- remembered searches (localStorage, private-mode safe) ---------- */
+
+  var datalist = document.getElementById('recentEmails');
+  var STORE_EMAIL = 'irf.pending.lastEmail';
+  var STORE_RECENTS = 'irf.pending.recentEmails';
+  var STORE_DATES = 'irf.pending.dates';
+
+  function loadStored(key) {
+    try { return JSON.parse(localStorage.getItem(key)); } catch (err) { return null; }
+  }
+
+  function saveStored(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (err) { /* private mode */ }
+  }
+
+  function renderRecents() {
+    if (!datalist) return;
+    var recents = loadStored(STORE_RECENTS) || [];
+    datalist.innerHTML = recents.map(function (e) {
+      return '<option value="' + esc(e) + '"></option>';
+    }).join('');
+  }
+
+  function rememberSearch(email) {
+    saveStored(STORE_EMAIL, email);
+    saveStored(STORE_DATES, { since: sinceEl.value, until: untilEl.value });
+    var recents = loadStored(STORE_RECENTS) || [];
+    recents = recents.filter(function (e) { return e !== email; });
+    recents.unshift(email);
+    saveStored(STORE_RECENTS, recents.slice(0, 5));
+    renderRecents();
+  }
+
+  (function restoreSearch() {
+    var last = loadStored(STORE_EMAIL);
+    if (last && EMAIL_RE.test(String(last))) input.value = String(last);
+
+    // Restored dates only when they were used recently — a month-old range
+    // coming back silently would just produce confusing empty results.
+    var dates = loadStored(STORE_DATES);
+    var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+    if (dates && DATE_RE.test(String(dates.since || '')) && DATE_RE.test(String(dates.until || ''))) {
+      var ageDays = (Date.now() - new Date(dates.until + 'T00:00:00').getTime()) / 86400000;
+      if (ageDays >= 0 && ageDays <= 7) {
+        sinceEl.value = dates.since;
+        untilEl.value = dates.until;
+      }
+    }
+    renderRecents();
+  })();
+
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     var email = String(input.value || '').trim().toLowerCase();
@@ -367,6 +450,7 @@
     }
 
     input.value = email;
+    rememberSearch(email);
     load(email);
   });
 
@@ -379,4 +463,11 @@
     back.setDate(back.getDate() - 1);
     sinceEl.value = dateValue(back);
   })();
+
+  [sinceEl, untilEl].forEach(function (el) {
+    if (!el) return;
+    el.addEventListener('input', updateRangeHint);
+    el.addEventListener('change', updateRangeHint);
+  });
+  updateRangeHint();
 })();

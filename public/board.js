@@ -11,6 +11,7 @@
   var rangeEl = document.getElementById('boardRange');
   var refreshBtn = document.getElementById('boardRefresh');
   var stopBtn = document.getElementById('boardStop');
+  var rangeHintEl = document.getElementById('boardRangeHint');
   var autoEl = document.getElementById('boardAuto');
   var metaEl = document.getElementById('boardMeta');
   var searchEl = document.getElementById('boardSearch');
@@ -33,6 +34,23 @@
 
   var LOAD_FACTS = 'Opening the tracker fetches nothing from JotForm. Loading the board runs a full scan ' +
     'of the chosen range (~20–45s for a month, ~45s for 90 days, cached 4 minutes on the server).';
+
+  // Set expectations before the user commits to a long scan.
+  var RANGE_HINTS = {
+    month: 'A month of requests · ~20–45s · cached 4 min on the server',
+    '7': 'Small range · usually done in seconds',
+    '30': '~30–45s · cached 4 min on the server',
+    '90': 'Wide range · can take around a minute',
+    '120': 'Widest range · can take over a minute — Stop is there if you need it'
+  };
+
+  function updateRangeHint() {
+    if (!rangeHintEl) return;
+    var hint = RANGE_HINTS[rangeEl.value] || '';
+    rangeHintEl.textContent = hint;
+    rangeHintEl.className = 'bd-range-hint' +
+      (rangeEl.value === '90' || rangeEl.value === '120' ? ' is-warn' : '');
+  }
 
   function showOptIn() {
     contentEl.classList.remove('bd-skeleton');
@@ -224,14 +242,57 @@
 
   /* ---------- data ---------- */
 
+  var progressEl = document.getElementById('boardProgress');
+  var barEl = document.getElementById('boardBar');
+  var activeSource = null;
+  var lastPercent = 0;
+
   function setBusy(busy) {
     refreshBtn.disabled = busy;
     if (stopBtn) stopBtn.hidden = !busy;
     contentEl.setAttribute('aria-busy', String(busy));
   }
 
+  function showProgress(progress) {
+    if (!progressEl || !barEl) return;
+    progressEl.hidden = false;
+
+    var percent;
+    var text;
+
+    if (progress.phase === 'fetching') {
+      percent = 10;
+      text = 'Fetching requests… ' + Number(progress.fetched || 0) + ' so far';
+    } else {
+      var total = Number(progress.total || 0);
+      var checked = Number(progress.checked || 0);
+      percent = total ? 10 + Math.round((checked / total) * 88) : 20;
+      if (progress.done) {
+        text = 'Checked ' + checked + ' request' + (checked === 1 ? '' : 's') + '.';
+      } else {
+        text = 'Fetched ' + Number(progress.fetched || 0) + ' · checked ' + checked +
+          (total ? ' of ' + total : '') + ' live request' + (checked === 1 ? '' : 's');
+      }
+    }
+
+    // The candidate total grows while pages arrive, so never move backwards.
+    percent = Math.max(lastPercent, Math.max(4, Math.min(100, percent)));
+    lastPercent = percent;
+    barEl.style.width = percent + '%';
+    metaEl.textContent = text;
+  }
+
+  function hideProgress() {
+    if (progressEl) progressEl.hidden = true;
+    lastPercent = 0;
+  }
+
   function stopScan() {
     if (!refreshBtn.disabled) return; // nothing running
+    if (activeSource) {
+      try { activeSource.close(); } catch (err) { /* already closed */ }
+      activeSource = null;
+    }
     if (controller) {
       try { controller.abort(); } catch (err) { /* already aborted */ }
     }
@@ -241,11 +302,61 @@
           .catch(function () { /* best effort */ });
       } catch (err) { /* best effort */ }
     }
+    hideProgress();
     contentEl.classList.remove('bd-skeleton');
     if (!payload) showOptIn();
     metaEl.innerHTML = payload
       ? 'Scan stopped — the board still shows the previous result.'
       : 'Scan stopped — nothing was loaded. Narrow the range and try again.';
+  }
+
+  function applyPayload(body) {
+    payload = body;
+    loaded = true;
+    contentEl.classList.remove('bd-skeleton');
+    renderMeta();
+    render();
+  }
+
+  function renderError(message) {
+    contentEl.classList.remove('bd-skeleton');
+    if (!payload) contentEl.innerHTML = '';
+    metaEl.innerHTML = '<span style="color:var(--red)">' + esc(message || 'Could not load requests.') + '</span>';
+    if (!payload) {
+      contentEl.innerHTML = '<div class="bd-state is-error"><b>Could not load the request board.</b><br>' +
+        esc(message || 'Try Refresh in a moment.') + '</div>';
+    }
+  }
+
+  /* Plain-JSON fallback — used when the SSE stream is cut by a proxy or
+   * EventSource is unavailable. Still cancellable via the scan registry. */
+  function loadJson(myToken) {
+    fetch('/api/requests?range=' + encodeURIComponent(rangeEl.value) +
+        '&scanId=' + encodeURIComponent(scanId),
+        controller ? { signal: controller.signal } : undefined)
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          if (!res.ok) {
+            var details = body.details && (body.details.range || body.details.since || body.details.until);
+            throw new Error(details || body.error || 'Lookup failed (' + res.status + ')');
+          }
+          return body;
+        });
+      })
+      .then(function (body) {
+        if (myToken !== token) return;
+        hideProgress();
+        applyPayload(body);
+      })
+      .catch(function (err) {
+        if (err && err.name === 'AbortError') return; // stopped by the user
+        if (myToken !== token) return;
+        hideProgress();
+        renderError(err.message);
+      })
+      .then(function () {
+        if (myToken === token) setBusy(false);
+      });
   }
 
   function load(options) {
@@ -262,42 +373,68 @@
         '</div>';
     }
     setBusy(true);
+    hideProgress();
     metaEl.textContent = 'Loading requests from JotForm…';
 
-    fetch('/api/requests?range=' + encodeURIComponent(rangeEl.value) +
-        '&scanId=' + encodeURIComponent(scanId),
-        controller ? { signal: controller.signal } : undefined)
-      .then(function (res) {
-        return res.json().catch(function () { return {}; }).then(function (body) {
-          if (!res.ok) {
-            var details = body.details && (body.details.range || body.details.since || body.details.until);
-            throw new Error(details || body.error || 'Lookup failed (' + res.status + ')');
-          }
-          return body;
-        });
-      })
-      .then(function (body) {
-        if (myToken !== token) return;
-        payload = body;
-        loaded = true;
-        contentEl.classList.remove('bd-skeleton');
-        renderMeta();
-        render();
-      })
-      .catch(function (err) {
-        if (err && err.name === 'AbortError') return; // stopped by the user
-        if (myToken !== token) return;
-        contentEl.classList.remove('bd-skeleton');
-        if (!payload) contentEl.innerHTML = '';
-        metaEl.innerHTML = '<span style="color:var(--red)">' + esc(err.message || 'Could not load requests.') + '</span>';
-        if (!payload) {
-          contentEl.innerHTML = '<div class="bd-state is-error"><b>Could not load the request board.</b><br>' +
-            esc(err.message || 'Try Refresh in a moment.') + '</div>';
-        }
-      })
-      .then(function () {
-        if (myToken === token) setBusy(false);
-      });
+    var source;
+    try {
+      source = new EventSource('/api/requests/stream?range=' + encodeURIComponent(rangeEl.value) +
+        '&scanId=' + encodeURIComponent(scanId));
+    } catch (err) {
+      loadJson(myToken);
+      return;
+    }
+    if (activeSource) {
+      try { activeSource.close(); } catch (err) { /* superseded */ }
+    }
+    activeSource = source;
+
+    var settled = false;
+
+    function finish() {
+      settled = true;
+      try { source.close(); } catch (err) { /* already closed */ }
+      if (activeSource === source) activeSource = null;
+      hideProgress();
+      if (myToken === token) setBusy(false);
+    }
+
+    source.addEventListener('progress', function (ev) {
+      if (myToken !== token) return;
+      try { showProgress(JSON.parse(ev.data)); } catch (err) { /* ignore */ }
+    });
+
+    source.addEventListener('done', function (ev) {
+      if (settled) return;
+      var body;
+      try {
+        body = JSON.parse(ev.data);
+      } catch (err) {
+        finish();
+        renderError('Unexpected response from the server.');
+        return;
+      }
+      finish();
+      applyPayload(body);
+    });
+
+    source.addEventListener('failure', function (ev) {
+      if (settled) return;
+      finish();
+      var message = 'Lookup failed';
+      try { message = JSON.parse(ev.data).error || message; } catch (err) { /* ignore */ }
+      renderError(message);
+    });
+
+    // A stream can be cut by a proxy; the plain JSON endpoint still works.
+    source.onerror = function () {
+      if (settled) return;
+      settled = true;
+      try { source.close(); } catch (err) { /* already closed */ }
+      if (activeSource === source) activeSource = null;
+      hideProgress();
+      loadJson(myToken);
+    };
   }
 
   /* ---------- events ---------- */
@@ -316,6 +453,8 @@
   });
 
   rangeEl.addEventListener('change', function () {
+    try { localStorage.setItem('irf.board.range', rangeEl.value); } catch (err) { /* private mode */ }
+    updateRangeHint();
     if (!loaded) { showOptIn(); return; }
     load();
   });
@@ -348,4 +487,14 @@
   });
 
   showOptIn(); // never fetch on open — only Load board / Refresh will
+
+  // Restore the last range the visitor used, if it is one we offer.
+  (function restoreRange() {
+    try {
+      var saved = localStorage.getItem('irf.board.range');
+      var offered = Array.prototype.some.call(rangeEl.options, function (o) { return o.value === saved; });
+      if (offered) rangeEl.value = saved;
+    } catch (err) { /* private mode */ }
+  })();
+  updateRangeHint();
 })();

@@ -6,7 +6,7 @@ import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import lookupHandler from './api/lookup.js';
 import pendingHandler, { pendingStreamHandler } from './api/pending.js';
-import requestsHandler from './api/requests.js';
+import requestsHandler, { requestsStreamHandler } from './api/requests.js';
 import debugHandler from './api/debug.js'; // FIX: was referenced but never imported (M-04)
 import { cancelScan } from './lib/scans.js';
 
@@ -86,6 +86,7 @@ const requestsLimiter = rateLimit({
   legacyHeaders: false,
 });
 app.get('/api/requests', requestsLimiter, (req, res) => requestsHandler(req, res));
+app.get('/api/requests/stream', requestsLimiter, (req, res) => requestsStreamHandler(req, res));
 
 // Stop button: the UI tags board/pending scans with a scanId and aborts an
 // in-flight one here. Idempotent and safe to call for unknown ids.
