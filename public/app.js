@@ -1544,7 +1544,7 @@ function renderDecisionBanner(sub) {
     const awaiting = Array.isArray(decision?.awaiting) ? decision.awaiting : [];
     const when = decision?.at ? formatDate(decision.at) : '';
     const restarted = decision?.restarted || null;
-    const restartAfterExpiry = restarted?.at && when && new Date(restarted.at) > new Date(decision.at);
+    const restartAfterExpiry = restarted?.at && when && parseStamp(restarted.at) > parseStamp(decision.at);
     const people = awaiting.map(person => `
       <li>
         <strong>${esc(person.name || person.label || person.email)}</strong>
@@ -1804,10 +1804,42 @@ function resolveStepClass(ap, idx, displayStatus, pendingStage, allApprovers, wo
 }
 
 /* ─── HELPERS ─────────────────────────────────── */
+// JotForm records timestamps on its own clock — the account's configured
+// timezone (US Eastern by default, DST-aware). Bare wall-clock strings are
+// re-anchored to the true instant here; values that already carry a UTC
+// offset or Z parse directly. Everything renders in IST.
+const JOTFORM_TZ = 'America/New_York'; // change if the JotForm account's timezone differs
+const IST_TZ = 'Asia/Kolkata';
+const zoneFmt = new Intl.DateTimeFormat('en-US', {
+  timeZone: JOTFORM_TZ, hourCycle: 'h23',
+  year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit',
+});
+
+function zoneOffsetMs(utcMs) {
+  const map = {};
+  for (const p of zoneFmt.formatToParts(new Date(utcMs))) map[p.type] = p.value;
+  const asUTC = Date.UTC(Number(map.year), Number(map.month) - 1, Number(map.day),
+    Number(map.hour), Number(map.minute), Number(map.second));
+  return asUTC - utcMs;
+}
+
+// "YYYY-MM-DD HH:MM[:SS]" (JotForm wall-clock) → the true Date instant.
+function parseStamp(value) {
+  const s = String(value ?? '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s)) return new Date(s); // ISO with offset, date-only, etc.
+  if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(s)) return new Date(s.replace(' ', 'T'));
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/);
+  const wallUTC = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]),
+    Number(m[4]), Number(m[5]), m[6] ? Number(m[6]) : 0);
+  const utc = wallUTC - zoneOffsetMs(wallUTC);   // first pass
+  return new Date(wallUTC - zoneOffsetMs(utc));  // second pass resolves DST
+}
+
 function formatDay(d) {
   if (!d) return '';
   try {
-    return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    return parseStamp(d).toLocaleDateString('en-IN', { timeZone: IST_TZ, day: 'numeric', month: 'short', year: 'numeric' });
   } catch { return d; }
 }
 
@@ -1852,7 +1884,7 @@ function statusDisplay(displayStatus) {
 function formatDate(d) {
   if (!d) return '';
   try {
-    return new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return parseStamp(d).toLocaleString('en-IN', { timeZone: IST_TZ, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' IST';
   } catch { return d; }
 }
 

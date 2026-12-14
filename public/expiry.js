@@ -81,22 +81,53 @@
     if (!document.hidden) document.title = BASE_TITLE;
   });
 
+  // JotForm timestamps arrive as bare wall-clock strings on the account's
+  // clock (US Eastern by default). Anchor them to the true instant, then
+  // render in IST. Values with an explicit offset parse directly. Date-only
+  // values (filter inputs, range labels) still parse as plain dates.
+  var JOTFORM_TZ = 'America/New_York';
+  var IST_TZ = 'Asia/Kolkata';
+  var zoneFmt = new Intl.DateTimeFormat('en-US', {
+    timeZone: JOTFORM_TZ, hourCycle: 'h23',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit'
+  });
+
+  function zoneOffsetMs(utcMs) {
+    var map = {};
+    zoneFmt.formatToParts(new Date(utcMs)).forEach(function (p) { map[p.type] = p.value; });
+    var asUTC = Date.UTC(Number(map.year), Number(map.month) - 1, Number(map.day),
+      Number(map.hour), Number(map.minute), Number(map.second));
+    return asUTC - utcMs;
+  }
+
+  function parseStamp(value) {
+    var s = String(value == null ? '' : value).trim();
+    if (!/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s)) return new Date(s);
+    if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(s)) return new Date(s.replace(' ', 'T'));
+    var m = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/);
+    var wallUTC = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]),
+      Number(m[4]), Number(m[5]), m[6] ? Number(m[6]) : 0);
+    var utc = wallUTC - zoneOffsetMs(wallUTC);
+    return new Date(wallUTC - zoneOffsetMs(utc));
+  }
+
   function toDate(value) {
     if (!value) return null;
-    var d = new Date(String(value).replace(' ', 'T'));
+    var d = parseStamp(value);
     return isNaN(d.getTime()) ? null : d;
   }
 
   function fmtDate(value) {
     var d = toDate(value);
     if (!d) return value ? String(value).slice(0, 10) : '—';
-    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    return d.toLocaleDateString('en-GB', { timeZone: IST_TZ, day: 'numeric', month: 'short', year: 'numeric' });
   }
 
   function fmtDay(value) {
     var d = toDate(value);
     if (!d) return String(value || '');
-    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    return d.toLocaleDateString('en-GB', { timeZone: IST_TZ, day: 'numeric', month: 'short' });
   }
 
   function dateValue(d) {
