@@ -1299,7 +1299,15 @@ function renderRequestDetail(sub) {
       </div>`
     : '';
   const firstItem = items[0] || {};
-  const itemLinks = items.flatMap(item => item.links);
+  const multiItem = items.length > 1;
+  const totalQuantity = items.reduce((sum, item) => {
+    const qty = parseInt(String(item.quantity || '').trim(), 10);
+    return sum + (Number.isFinite(qty) ? qty : 0);
+  }, 0);
+  const itemCategories = [...new Set(items.map(item => item.category).filter(Boolean))];
+  const headingTitle = multiItem
+    ? (sub.requestId || sub.typeOfRequest || 'Request details')
+    : (firstItem.name || sub.typeOfRequest || 'Request details');
   const allItemsMarkup = items.map((item, index) => `
     <article class="detail-item">
       <div class="detail-item-main">
@@ -1335,13 +1343,16 @@ function renderRequestDetail(sub) {
         <div class="detail-heading-top">
           <div>
             <span class="detail-eyebrow">Inventory request</span>
-            <h2>${esc(firstItem.name || sub.typeOfRequest || 'Request details')}</h2>
+            <h2>${esc(headingTitle)}</h2>
             <div class="detail-tags">
-              ${firstItem.quantity ? `<span class="item-tag">Quantity ${esc(firstItem.quantity)}</span>` : ''}
-              ${firstItem.category ? `<span class="item-tag">${esc(firstItem.category)}</span>` : ''}
+              ${multiItem ? `<span class="item-tag">${items.length} items</span>` : ''}
+              ${multiItem && totalQuantity > 0 ? `<span class="item-tag">Total quantity ${totalQuantity}</span>` : ''}
+              ${!multiItem && firstItem.quantity ? `<span class="item-tag">Quantity ${esc(firstItem.quantity)}</span>` : ''}
+              ${itemCategories.length === 1 ? `<span class="item-tag">${esc(itemCategories[0])}</span>` : ''}
+              ${multiItem && itemCategories.length > 1 ? `<span class="item-tag">${itemCategories.length} categories</span>` : ''}
               ${reason ? `<span class="item-tag item-reason-tag">${esc(reason)}</span>` : ''}
             </div>
-            ${itemLinks.length ? `<a href="${esc(itemLinks[0].url)}" target="_blank" rel="noopener noreferrer" class="product-link">Open product link <span aria-hidden="true">↗</span></a>` : ''}
+            ${!multiItem && firstItem.links.length ? `<a href="${esc(firstItem.links[0].url)}" target="_blank" rel="noopener noreferrer" class="product-link">Open product link <span aria-hidden="true">↗</span></a>` : ''}
           </div>
           <div class="detail-heading-actions">
             <button class="export-btn" data-export="excel" data-id="${esc(sub.requestId || '')}" title="Download as Excel">XLSX</button>
